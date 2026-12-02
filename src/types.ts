@@ -94,6 +94,49 @@ export interface ContextMatchResult {
   skipped: BrainNote[];
 }
 
+export type CanvasNodeKind = "reference" | "note" | "output" | "frame";
+export type CanvasNodeColor =
+  | "neutral"
+  | "blue"
+  | "emerald"
+  | "amber"
+  | "purple"
+  | "rose";
+
+export interface CanvasViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface CanvasNode {
+  id: string;
+  kind: CanvasNodeKind;
+  title: string;
+  text: string;
+  imagePath: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height?: number | null;
+  color: CanvasNodeColor;
+}
+
+export interface CanvasEdge {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+}
+
+export interface GameCanvas {
+  schemaVersion: number;
+  gameId: string;
+  viewport: CanvasViewport;
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+}
+
 export const BRAIN_CATEGORIES: { id: BrainFolder; label: string }[] = [
   { id: "instructions", label: "Instructions" },
   { id: "skills", label: "Skills" },

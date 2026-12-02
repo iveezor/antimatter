@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   Columns2,
@@ -6,16 +6,24 @@ import {
   Eye,
   FileText,
   Kanban,
+  Layers,
+  Network,
   Pencil,
   Plus,
 } from "lucide-react";
-import type { BrainNote, GameBoard, KanbanCard } from "../types";
+import * as api from "../api/vault";
+import type { BrainNote, GameBoard, GameCanvas, KanbanCard } from "../types";
+import { BrainGraphView } from "./BrainGraphView";
+import { GameCanvasView } from "./GameCanvasView";
 import { MarkdownView, stripMarkdownSnippet } from "./MarkdownView";
 
 type NoteMode = "preview" | "split" | "edit";
+type GameCardTab = "board" | "canvas" | "graph" | "notes";
 
 interface GameWorkspaceProps {
   game: GameBoard;
+  allGames: GameBoard[];
+  allNotes: BrainNote[];
   gameNotes: BrainNote[];
   search: string;
   onUpdateBoard: (board: GameBoard) => void;
@@ -24,10 +32,13 @@ interface GameWorkspaceProps {
   onOpenAddCard: (colId: string) => void;
   onOpenBrainNote: (notePath: string) => void;
   onOpenAddGameNote: () => void;
+  onNotify?: (msg: string, isError?: boolean) => void;
 }
 
 export function GameWorkspace({
   game,
+  allGames,
+  allNotes,
   gameNotes,
   search,
   onUpdateBoard,
@@ -36,12 +47,57 @@ export function GameWorkspace({
   onOpenAddCard,
   onOpenBrainNote,
   onOpenAddGameNote,
+  onNotify,
 }: GameWorkspaceProps) {
-  const [tab, setTab] = useState<"board" | "notes">("board");
+  const [tab, setTab] = useState<GameCardTab>("board");
   const [draggedCardId, setDraggedCardId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [addingCol, setAddingCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
+
+  // Per-game Visual Canvas state (`games/<slug>/canvas.json`)
+  const [gameCanvas, setGameCanvas] = useState<GameCanvas>({
+    schemaVersion: 1,
+    gameId: game.id,
+    viewport: { x: 40, y: 40, zoom: 1 },
+    nodes: [],
+    edges: [],
+  });
+  const saveCanvasTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .loadGameCanvas(game.id)
+      .then((loaded) => {
+        if (!cancelled) setGameCanvas(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [game.id]);
+
+  const handleCanvasChange = useCallback(
+    (next: GameCanvas) => {
+      setGameCanvas(next);
+      if (saveCanvasTimerRef.current) {
+        window.clearTimeout(saveCanvasTimerRef.current);
+      }
+      saveCanvasTimerRef.current = window.setTimeout(() => {
+        api.saveGameCanvas(next).catch((err) => onNotify?.(String(err), true));
+      }, 450);
+    },
+    [onNotify]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveCanvasTimerRef.current) {
+        window.clearTimeout(saveCanvasTimerRef.current);
+      }
+    };
+  }, []);
 
   // Full-screen Game Notes state
   const [selectedNotePath, setSelectedNotePath] = useState<string | null>(
@@ -156,15 +212,17 @@ export function GameWorkspace({
     onUpdateBoard(updated);
   };
 
+  const canvasNodeCount = gameCanvas.nodes.filter((n) => n.kind !== "frame").length;
+
   return (
     <section
       key={game.id}
       className="flex-1 flex flex-col min-h-0 animate-view-enter"
     >
-      {/* Sub-header */}
-      <div className="px-4 sm:px-6 py-3 border-b border-[var(--border)] bg-[var(--background)]/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <p className="text-xs text-[var(--muted-foreground)] truncate max-w-2xl">
-          {game.pitch || "Dedicated board and notes for this game."}
+      {/* Game Card Sub-header */}
+      <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border)] bg-[var(--background)]/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <p className="text-xs text-[var(--muted-foreground)] truncate max-w-xl">
+          {game.pitch || "Dedicated Kanban, visual reference canvas, brain graph, and notes for this game."}
         </p>
 
         <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--sidebar)] p-0.5 text-xs">
@@ -178,8 +236,37 @@ export function GameWorkspace({
             }`}
           >
             <Kanban className="w-3.5 h-3.5" />
-            <span>Board</span>
+            <span>Kanban</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setTab("canvas")}
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
+              tab === "canvas"
+                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>
+              Canvas{canvasNodeCount > 0 ? ` (${canvasNodeCount})` : ""}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab("graph")}
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
+              tab === "graph"
+                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            <Network className="w-3.5 h-3.5" />
+            <span>Graph View</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setTab("notes")}
@@ -195,8 +282,47 @@ export function GameWorkspace({
         </div>
       </div>
 
-      {/* Single-Axis Horizontal-Scrolling Kanban */}
-      {tab === "board" ? (
+      {/* Active Game Card Tab */}
+      {tab === "canvas" ? (
+        <div
+          key="canvas-pane"
+          className="flex-1 min-h-0 flex flex-col animate-view-enter"
+        >
+          <GameCanvasView
+            game={game}
+            canvas={gameCanvas}
+            onChangeCanvas={handleCanvasChange}
+            onNotify={onNotify}
+          />
+        </div>
+      ) : tab === "graph" ? (
+        <div
+          key="graph-pane"
+          className="flex-1 min-h-0 flex flex-col animate-view-enter"
+        >
+          <BrainGraphView
+            mode="game"
+            game={game}
+            gameCanvas={gameCanvas}
+            games={allGames}
+            notes={allNotes}
+            search={search}
+            onOpenNote={(path) => {
+              if (path.startsWith(`games/${game.id}/`)) {
+                setSelectedNotePath(path);
+                setTab("notes");
+              } else {
+                onOpenBrainNote(path);
+              }
+            }}
+            onOpenCard={(card) => {
+              setTab("board");
+              onOpenCard(card);
+            }}
+            onOpenCanvas={() => setTab("canvas")}
+          />
+        </div>
+      ) : tab === "board" ? (
         <div
           key="board-pane"
           className="flex-1 min-h-0 overflow-x-auto overflow-y-auto scroll-thin p-4 sm:p-6 animate-view-enter"

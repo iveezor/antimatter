@@ -445,6 +445,8 @@ export default function App() {
           {view === "game" && activeGame ? (
             <GameWorkspace
               game={activeGame}
+              allGames={snapshot.games}
+              allNotes={snapshot.notes}
               gameNotes={snapshot.notes.filter(
                 (n) => n.folder === "games" && n.gameId === activeGame.id
               )}
@@ -464,6 +466,7 @@ export default function App() {
                   gameId: activeGame.id,
                 })
               }
+              onNotify={showToast}
             />
           ) : view === "brain" ? (
             <SecondBrainView
@@ -472,6 +475,10 @@ export default function App() {
               activeNotePath={activeNotePath}
               search={search}
               onSelectNote={setActiveNotePath}
+              onSelectGame={(gameId) => {
+                setActiveGameId(gameId);
+                setView("game");
+              }}
               onSaveNote={handleSaveNote}
               onOpenNewNote={() =>
                 setNewNoteState({

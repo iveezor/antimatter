@@ -6,6 +6,7 @@ import type {
   CreateGameRequest,
   CreateNoteRequest,
   GameBoard,
+  GameCanvas,
   SyncResult,
   VaultSnapshot,
 } from "../types";
@@ -277,4 +278,88 @@ export async function testContextLookup(prompt: string): Promise<ContextMatchRes
     else skipped.push(n);
   }
   return { matched, skipped };
+}
+
+const browserCanvases: Record<string, GameCanvas> = {};
+const browserImages: Record<string, string> = {};
+
+export async function loadGameCanvas(gameId: string): Promise<GameCanvas> {
+  if (isTauriRuntime()) {
+    return invoke<GameCanvas>("load_game_canvas", { gameId });
+  }
+  if (!browserCanvases[gameId]) {
+    browserCanvases[gameId] = {
+      schemaVersion: 1,
+      gameId,
+      viewport: { x: 40, y: 40, zoom: 1 },
+      nodes: [
+        {
+          id: "ref-grid",
+          kind: "reference",
+          title: "Ground Grid Visual Reference",
+          text: "Drop or paste a screenshot of the ground placement grid here. Note stud spacing, tile highlight glow, and invalid-placement red tint.",
+          imagePath: null,
+          x: 60,
+          y: 90,
+          width: 280,
+          color: "blue",
+        },
+        {
+          id: "note-rules",
+          kind: "note",
+          title: "Grid Snapping Rules",
+          text: "- 2x2 stud grid snap on walkable plot floor\n- Press R to rotate 90° smoothly\n- Server validates plot bounds & overlap",
+          imagePath: null,
+          x: 420,
+          y: 90,
+          width: 270,
+          color: "amber",
+        },
+        {
+          id: "out-system",
+          kind: "output",
+          title: "GridPlacementController.luau",
+          text: "AI / MCP target output spec combining the visual reference and snapping rules.",
+          imagePath: null,
+          x: 770,
+          y: 120,
+          width: 280,
+          color: "emerald",
+        },
+      ],
+      edges: [
+        { id: "e-1", from: "ref-grid", to: "out-system", label: "visual ref" },
+        { id: "e-2", from: "note-rules", to: "out-system", label: "rules" },
+      ],
+    };
+  }
+  return structuredClone(browserCanvases[gameId]);
+}
+
+export async function saveGameCanvas(canvas: GameCanvas): Promise<GameCanvas> {
+  if (isTauriRuntime()) {
+    return invoke<GameCanvas>("save_game_canvas", { canvas });
+  }
+  browserCanvases[canvas.gameId] = structuredClone(canvas);
+  return structuredClone(canvas);
+}
+
+export async function saveCanvasImage(
+  gameId: string,
+  filename: string,
+  dataBase64: string
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("save_canvas_image", { gameId, filename, dataBase64 });
+  }
+  const rel = `games/${gameId}/assets/${Date.now()}-${filename}`;
+  browserImages[rel] = dataBase64;
+  return rel;
+}
+
+export async function readVaultImage(relPath: string): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("read_vault_image", { relPath });
+  }
+  return browserImages[relPath] ?? "";
 }

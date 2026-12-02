@@ -148,3 +148,92 @@ pub struct ContextMatchResult {
     pub matched: Vec<BrainNote>,
     pub skipped: Vec<BrainNote>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasViewport {
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default = "default_zoom")]
+    pub zoom: f64,
+}
+
+fn default_zoom() -> f64 {
+    1.0
+}
+
+impl Default for CanvasViewport {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            zoom: 1.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasNode {
+    pub id: String,
+    #[serde(default = "default_node_kind")]
+    pub kind: String, // "reference" | "note" | "output" | "frame"
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub image_path: Option<String>,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default = "default_node_width")]
+    pub width: f64,
+    #[serde(default)]
+    pub height: Option<f64>,
+    #[serde(default = "default_node_color")]
+    pub color: String, // "neutral" | "blue" | "emerald" | "amber" | "purple" | "rose"
+}
+
+fn default_node_kind() -> String {
+    "note".to_string()
+}
+
+fn default_node_width() -> f64 {
+    280.0
+}
+
+fn default_node_color() -> String {
+    "neutral".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasEdge {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameCanvas {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    pub game_id: String,
+    #[serde(default)]
+    pub viewport: CanvasViewport,
+    #[serde(default)]
+    pub nodes: Vec<CanvasNode>,
+    #[serde(default)]
+    pub edges: Vec<CanvasEdge>,
+}
+
+fn default_schema_version() -> u32 {
+    1
+}

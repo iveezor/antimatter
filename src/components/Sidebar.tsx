@@ -1,4 +1,4 @@
-import { Folder, LayoutGrid, Plus } from "lucide-react";
+import { Folder, Layers, LayoutGrid, Plus } from "lucide-react";
 import type { GameBoard } from "../types";
 
 export type ActiveView = "game" | "all-games" | "brain";
@@ -32,6 +32,9 @@ export function Sidebar({
   onOpenNewGame,
   onOpenSettings,
 }: SidebarProps) {
+  const activeGame =
+    games.find((g) => g.id === activeGameId) || games[0] || null;
+
   const gamesByType = games.reduce<Record<string, GameBoard[]>>((acc, g) => {
     const key = g.type || "General";
     if (!acc[key]) acc[key] = [];
@@ -74,8 +77,34 @@ export function Sidebar({
             <div className="space-y-1">
               <button
                 type="button"
+                onClick={() => {
+                  if (activeGame) {
+                    onSelectGame(activeGame.id);
+                  } else {
+                    onOpenNewGame();
+                  }
+                }}
+                className={`btn-subtle w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm cursor-pointer ${
+                  view === "game"
+                    ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium shadow-xs"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/80 hover:text-[var(--foreground)]"
+                }`}
+              >
+                <span className="flex items-center gap-2.5 shrink-0">
+                  <Layers className="w-4 h-4 text-[var(--primary)]" />
+                  <span>Game Card</span>
+                </span>
+                {activeGame && (
+                  <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] truncate max-w-[92px]">
+                    {activeGame.name}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => onSelectView("all-games")}
-                className={`btn-subtle w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm ${
+                className={`btn-subtle w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm cursor-pointer ${
                   view === "all-games"
                     ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium shadow-xs"
                     : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/80 hover:text-[var(--foreground)]"
@@ -91,7 +120,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => onSelectView("brain")}
-                className={`btn-subtle w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm ${
+                className={`btn-subtle w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm cursor-pointer ${
                   view === "brain"
                     ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium shadow-xs"
                     : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/80 hover:text-[var(--foreground)]"

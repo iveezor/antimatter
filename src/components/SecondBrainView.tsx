@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, Columns2, Eye, Pencil } from "lucide-react";
+import {
+  ChevronDown,
+  Columns2,
+  Eye,
+  FileText,
+  Network,
+  Pencil,
+} from "lucide-react";
 import { BRAIN_CATEGORIES, type BrainNote, type GameBoard } from "../types";
+import { BrainGraphView } from "./BrainGraphView";
 import { MarkdownView } from "./MarkdownView";
 
 type NoteViewMode = "preview" | "split" | "edit";
+type BrainTab = "notes" | "graph";
 
 interface SecondBrainViewProps {
   notes: BrainNote[];
@@ -11,6 +20,7 @@ interface SecondBrainViewProps {
   activeNotePath: string | null;
   search: string;
   onSelectNote: (path: string) => void;
+  onSelectGame?: (gameId: string) => void;
   onSaveNote: (path: string, body: string) => Promise<void>;
   onOpenNewNote: () => void;
 }
@@ -21,9 +31,11 @@ export function SecondBrainView({
   activeNotePath,
   search,
   onSelectNote,
+  onSelectGame,
   onSaveNote,
   onOpenNewNote,
 }: SecondBrainViewProps) {
+  const [brainTab, setBrainTab] = useState<BrainTab>("notes");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [mode, setMode] = useState<NoteViewMode>("preview");
   const activeNote =
@@ -103,7 +115,60 @@ export function SecondBrainView({
   };
 
   return (
-    <section className="flex-1 flex flex-col md:flex-row min-h-0 animate-view-enter">
+    <section className="flex-1 flex flex-col min-h-0 animate-view-enter">
+      {/* Second Brain Sub-header: Notes | Entire Brain Graph View */}
+      <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border)] bg-[var(--background)]/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <p className="text-xs text-[var(--muted-foreground)] truncate max-w-xl">
+          Synced Antigravity Cloud Brain · {notes.length} note{notes.length === 1 ? "" : "s"} across {games.length} game{games.length === 1 ? "" : "s"}
+        </p>
+
+        <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--sidebar)] p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setBrainTab("notes")}
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
+              brainTab === "notes"
+                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Notes</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBrainTab("graph")}
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
+              brainTab === "graph"
+                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            }`}
+          >
+            <Network className="w-3.5 h-3.5" />
+            <span>Graph View</span>
+          </button>
+        </div>
+      </div>
+
+      {brainTab === "graph" ? (
+        <div
+          key="brain-graph-pane"
+          className="flex-1 min-h-0 flex flex-col animate-view-enter"
+        >
+          <BrainGraphView
+            mode="brain"
+            games={games}
+            notes={notes}
+            search={search}
+            onOpenNote={(path) => {
+              onSelectNote(path);
+              setBrainTab("notes");
+            }}
+            onOpenGame={onSelectGame}
+          />
+        </div>
+      ) : (
+      <div className="flex-1 flex flex-col md:flex-row min-h-0 animate-view-enter">
       {/* Human-Friendly Hierarchical Folder Tree */}
       <div className="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--sidebar)]/50 flex flex-col max-h-64 md:max-h-none">
         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
@@ -365,13 +430,15 @@ export function SecondBrainView({
             <button
               type="button"
               onClick={onOpenNewNote}
-              className="h-8 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium"
+              className="btn-pop h-8 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
             >
               + New Note
             </button>
           </div>
         )}
       </div>
+      </div>
+      )}
     </section>
   );
 }

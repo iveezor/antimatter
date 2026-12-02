@@ -1,6 +1,6 @@
 use crate::models::{
-    BrainIndex, BrainIndexEntry, BrainNote, ContextMatchResult, CreateGameRequest,
-    CreateNoteRequest, GameBoard, KanbanColumn,
+    BrainIndex, BrainIndexEntry, BrainNote, CanvasViewport, ContextMatchResult, CreateGameRequest,
+    CreateNoteRequest, GameBoard, GameCanvas, KanbanColumn,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,7 +14,7 @@ pub const CANONICAL_FOLDERS: &[(&str, &str)] = &[
     ("skills", "Reusable Antigravity skills (<skill-name>/SKILL.md)"),
     (
         "games",
-        "One isolated folder per game (context.md, board.json, systems/)",
+        "One isolated folder per game (context.md, board.json, canvas.json, assets/, systems/)",
     ),
     (
         "memory",
@@ -188,6 +188,8 @@ pub fn create_game(vault: &Path, req: CreateGameRequest) -> Result<GameBoard, St
 
     fs::create_dir_all(game_dir.join("systems"))
         .map_err(|e| format!("Failed to create game folder: {e}"))?;
+    fs::create_dir_all(game_dir.join("assets"))
+        .map_err(|e| format!("Failed to create game assets folder: {e}"))?;
 
     let game_type = if req.game_type.trim().is_empty() {
         "General".to_string()
@@ -209,6 +211,18 @@ pub fn create_game(vault: &Path, req: CreateGameRequest) -> Result<GameBoard, St
         .map_err(|e| format!("Failed to serialize board: {e}"))?;
     fs::write(game_dir.join("board.json"), board_json)
         .map_err(|e| format!("Failed to write board.json: {e}"))?;
+
+    let canvas = GameCanvas {
+        schema_version: 1,
+        game_id: slug.clone(),
+        viewport: CanvasViewport::default(),
+        nodes: Vec::new(),
+        edges: Vec::new(),
+    };
+    let canvas_json = serde_json::to_string_pretty(&canvas)
+        .map_err(|e| format!("Failed to serialize canvas: {e}"))?;
+    fs::write(game_dir.join("canvas.json"), canvas_json)
+        .map_err(|e| format!("Failed to write canvas.json: {e}"))?;
 
     let context_md = format!(
         "# {name}\n\n## Game Type\n{game_type}\n\n## Pitch & Core Loop\n{}\n\n## Systems & Architecture\n- Add server services, client controllers, and key conventions here.\n",
@@ -561,6 +575,206 @@ pub fn test_context_match(vault: &Path, prompt: &str) -> Result<ContextMatchResu
     }
 
     Ok(ContextMatchResult { matched, skipped })
+}
+
+pub fn load_game_canvas(vault: &Path, game_id: &str) -> Result<GameCanvas, String> {
+    let slug = slugify(game_id);
+    if slug.is_empty() || slug.starts_with('_') {
+        return Err("Invalid game ID.".to_string());
+    }
+    let canvas_file = vault.join("games").join(&slug).join("canvas.json");
+    if canvas_file.is_file() {
+        let raw = fs::read_to_string(&canvas_file)
+            .map_err(|e| format!("Failed to read canvas.json: {e}"))?;
+        let mut parsed: GameCanvas = serde_json::from_str(&raw)
+            .map_err(|e| format!("Failed to parse canvas.json: {e}"))?;
+        if parsed.game_id.is_empty() {
+            parsed.game_id = slug;
+        }
+        return Ok(parsed);
+    }
+
+    Ok(GameCanvas {
+        schema_version: 1,
+        game_id: slug,
+        viewport: CanvasViewport::default(),
+        nodes: Vec::new(),
+        edges: Vec::new(),
+    })
+}
+
+pub fn save_game_canvas(vault: &Path, canvas: &GameCanvas) -> Result<GameCanvas, String> {
+    let slug = slugify(&canvas.game_id);
+    if slug.is_empty() || slug.starts_with('_') {
+        return Err("Invalid game ID.".to_string());
+    }
+    let game_dir = vault.join("games").join(&slug);
+    fs::create_dir_all(game_dir.join("assets"))
+        .map_err(|e| format!("Failed to create game assets dir: {e}"))?;
+
+    let mut clean = canvas.clone();
+    clean.schema_version = 1;
+    clean.game_id = slug;
+
+    let json = serde_json::to_string_pretty(&clean)
+        .map_err(|e| format!("Failed to serialize canvas: {e}"))?;
+    fs::write(game_dir.join("canvas.json"), json)
+        .map_err(|e| format!("Failed to save canvas.json: {e}"))?;
+
+    Ok(clean)
+}
+
+pub fn save_canvas_image(
+    vault: &Path,
+    game_id: &str,
+    filename: &str,
+    data_base64: &str,
+) -> Result<String, String> {
+    let slug = slugify(game_id);
+    if slug.is_empty() || slug.starts_with('_') {
+        return Err("Invalid game ID.".to_string());
+    }
+
+    let (mime_ext, payload) = if let Some(rest) = data_base64.strip_prefix("data:") {
+        if let Some((header, b64)) = rest.split_once(";base64,") {
+            let ext = match header.to_ascii_lowercase().as_str() {
+                "image/jpeg" | "image/jpg" => "jpg",
+                "image/webp" => "webp",
+                "image/gif" => "gif",
+                _ => "png",
+            };
+            (Some(ext), b64)
+        } else {
+            (None, data_base64)
+        }
+    } else {
+        (None, data_base64)
+    };
+
+    let bytes = decode_base64(payload)?;
+    if bytes.is_empty() {
+        return Err("Image payload is empty.".to_string());
+    }
+
+    let raw_ext = Path::new(filename)
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let ext = match raw_ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" => {
+            if raw_ext == "jpeg" {
+                "jpg"
+            } else {
+                raw_ext.as_str()
+            }
+        }
+        _ => mime_ext.unwrap_or("png"),
+    };
+
+    let stem = Path::new(filename)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(slugify)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ref".to_string());
+
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let file_name = format!("{stem}-{stamp}.{ext}");
+    let assets_dir = vault.join("games").join(&slug).join("assets");
+    fs::create_dir_all(&assets_dir)
+        .map_err(|e| format!("Failed to create assets directory: {e}"))?;
+
+    fs::write(assets_dir.join(&file_name), &bytes)
+        .map_err(|e| format!("Failed to save reference image: {e}"))?;
+
+    Ok(format!("games/{slug}/assets/{file_name}"))
+}
+
+pub fn read_vault_image(vault: &Path, rel_path: &str) -> Result<String, String> {
+    let target = resolve_safe_rel_path(vault, rel_path)?;
+    if !target.is_file() {
+        return Err(format!("Image not found: {rel_path}"));
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("Failed to read image: {e}"))?;
+    let mime = match target
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        _ => "image/png",
+    };
+    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let clean: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if clean.len() % 4 != 0 {
+        return Err("Invalid base64 image length.".to_string());
+    }
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    for chunk in clean.chunks(4) {
+        let mut vals = [0u8; 4];
+        let mut pad = 0;
+        for (i, &c) in chunk.iter().enumerate() {
+            if c == b'=' {
+                pad += 1;
+                vals[i] = 0;
+            } else {
+                vals[i] = match c {
+                    b'A'..=b'Z' => c - b'A',
+                    b'a'..=b'z' => c - b'a' + 26,
+                    b'0'..=b'9' => c - b'0' + 52,
+                    b'+' => 62,
+                    b'/' => 63,
+                    _ => return Err("Invalid base64 character in image.".to_string()),
+                };
+            }
+        }
+        let triple = ((vals[0] as u32) << 18)
+            | ((vals[1] as u32) << 12)
+            | ((vals[2] as u32) << 6)
+            | (vals[3] as u32);
+        out.push(((triple >> 16) & 0xff) as u8);
+        if pad < 2 {
+            out.push(((triple >> 8) & 0xff) as u8);
+        }
+        if pad < 1 {
+            out.push((triple & 0xff) as u8);
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
