@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, Columns2, Eye, Pencil } from "lucide-react";
 import { BRAIN_CATEGORIES, type BrainNote, type GameBoard } from "../types";
+import { MarkdownView } from "./MarkdownView";
+
+type NoteViewMode = "preview" | "split" | "edit";
 
 interface SecondBrainViewProps {
   notes: BrainNote[];
@@ -22,6 +25,7 @@ export function SecondBrainView({
   onOpenNewNote,
 }: SecondBrainViewProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [mode, setMode] = useState<NoteViewMode>("preview");
   const activeNote =
     notes.find((n) => n.path === activeNotePath) || notes[0] || null;
 
@@ -34,10 +38,10 @@ export function SecondBrainView({
     setSavedNotice(false);
   }, [activeNote?.path, activeNote?.body]);
 
-  const q = search.trim().toLowerCase();
+  const isDirty = Boolean(activeNote) && draftBody !== (activeNote?.body ?? "");
 
-  const handleSave = async () => {
-    if (!activeNote) return;
+  const handleSave = useCallback(async () => {
+    if (!activeNote || saving) return;
     setSaving(true);
     try {
       await onSaveNote(activeNote.path, draftBody);
@@ -45,8 +49,39 @@ export function SecondBrainView({
     } finally {
       setSaving(false);
     }
+  }, [activeNote, draftBody, onSaveNote, saving]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        if (!activeNote) return;
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeNote, handleSave]);
+
+  const handleEditorKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const nextValue =
+        draftBody.slice(0, start) + "  " + draftBody.slice(end);
+      setDraftBody(nextValue);
+      setSavedNotice(false);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      });
+    }
   };
 
+  const q = search.trim().toLowerCase();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
 
   const renderNoteRow = (note: BrainNote) => {
@@ -162,10 +197,14 @@ export function SecondBrainView({
         </div>
       </div>
 
-      {/* Calm Spacious Editor */}
+      {/* Calm Spacious Markdown Reader & Editor */}
       <div className="flex-1 min-w-0 flex flex-col overflow-y-auto scroll-thin p-5 sm:p-7">
         {activeNote ? (
-          <div className="max-w-3xl w-full mx-auto space-y-4 flex-1 flex flex-col">
+          <div
+            className={`${
+              mode === "split" ? "max-w-6xl" : "max-w-3xl"
+            } w-full mx-auto space-y-4 flex-1 flex flex-col`}
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="text-xs text-[var(--muted-foreground)]">
@@ -178,25 +217,108 @@ export function SecondBrainView({
                   {activeNote.title}
                 </h1>
               </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSave}
-                className="h-8 px-3.5 rounded-lg bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] text-xs font-medium transition-colors shrink-0 disabled:opacity-60"
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {/* Preview / Split / Edit Switcher */}
+                <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--sidebar)] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setMode("preview")}
+                    title="Rendered Markdown preview"
+                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-colors ${
+                      mode === "preview"
+                        ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("split")}
+                    title="Side-by-side editor and live preview"
+                    className={`hidden lg:flex px-2.5 py-1 rounded-md items-center gap-1.5 transition-colors ${
+                      mode === "split"
+                        ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" />
+                    <span>Split</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("edit")}
+                    title="Edit raw Markdown"
+                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-colors ${
+                      mode === "edit"
+                        ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+
+                {(mode !== "preview" || isDirty) && (
+                  <button
+                    type="button"
+                    disabled={saving || !isDirty}
+                    onClick={handleSave}
+                    title="Save note (Ctrl+S)"
+                    className={`h-8 px-3.5 rounded-lg text-xs font-medium transition-colors shrink-0 disabled:opacity-50 ${
+                      isDirty
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90"
+                        : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
+                    }`}
+                  >
+                    {saving ? "Saving…" : isDirty ? "Save" : "Saved"}
+                  </button>
+                )}
+              </div>
             </div>
 
-            <textarea
-              value={draftBody}
-              onChange={(e) => {
-                setDraftBody(e.target.value);
-                setSavedNotice(false);
-              }}
-              rows={16}
-              className="w-full flex-1 min-h-[280px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] text-sm leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y"
-            />
+            {mode === "preview" ? (
+              <div
+                onDoubleClick={() => setMode("edit")}
+                title="Double-click to edit Markdown"
+                className="w-full flex-1 min-h-[280px] p-5 sm:p-6 rounded-xl bg-[var(--card)] border border-[var(--card-border)]"
+              >
+                <MarkdownView content={draftBody} />
+              </div>
+            ) : mode === "split" ? (
+              <div className="flex-1 min-h-[340px] grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <textarea
+                  value={draftBody}
+                  onChange={(e) => {
+                    setDraftBody(e.target.value);
+                    setSavedNotice(false);
+                  }}
+                  onKeyDown={handleEditorKeyDown}
+                  spellCheck={false}
+                  placeholder="Write Markdown…"
+                  className="w-full h-full min-h-[340px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none scroll-thin"
+                />
+                <div className="w-full h-full min-h-[340px] p-5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-y-auto scroll-thin">
+                  <MarkdownView content={draftBody} />
+                </div>
+              </div>
+            ) : (
+              <textarea
+                value={draftBody}
+                onChange={(e) => {
+                  setDraftBody(e.target.value);
+                  setSavedNotice(false);
+                }}
+                onKeyDown={handleEditorKeyDown}
+                rows={16}
+                spellCheck={false}
+                placeholder="Write Markdown…"
+                className="w-full flex-1 min-h-[320px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y scroll-thin"
+              />
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
               <div className="flex flex-wrap items-center gap-1.5">

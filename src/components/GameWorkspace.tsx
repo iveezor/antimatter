@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, FileText, Plus } from "lucide-react";
 import type { BrainNote, GameBoard, KanbanCard } from "../types";
+import { stripMarkdownSnippet } from "./MarkdownView";
 
 interface GameWorkspaceProps {
   game: GameBoard;
@@ -297,7 +298,7 @@ export function GameWorkspace({
                       {note.title}
                     </div>
                     <p className="text-xs text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
-                      {note.body}
+                      {stripMarkdownSnippet(note.body)}
                     </p>
                   </button>
                 ))}
