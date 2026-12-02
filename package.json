@@ -1,7 +1,7 @@
 {
   "name": "antimatter",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Calm Antigravity-native Second Brain and per-game Kanban companion (Tauri v2 + React)",
   "type": "module",
   "scripts": {
