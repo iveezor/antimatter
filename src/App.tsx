@@ -450,6 +450,7 @@ export default function App() {
               )}
               search={search}
               onUpdateBoard={handleUpdateBoard}
+              onSaveNote={handleSaveNote}
               onOpenCard={(card) => setActiveCardId(card.id)}
               onOpenAddCard={(colId) => setNewCardState({ open: true, colId })}
               onOpenBrainNote={(path) => {
@@ -572,7 +573,7 @@ export default function App() {
       {/* Quiet Toast */}
       {toast && (
         <div
-          className={`fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg border shadow-lg text-xs ${
+          className={`animate-toast-pop fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg border shadow-lg text-xs ${
             toast.isError
               ? "bg-[var(--card)] border-[var(--error)] text-[var(--error)]"
               : "bg-[var(--card)] border-[var(--border)] text-[var(--foreground)]"

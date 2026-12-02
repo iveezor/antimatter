@@ -56,9 +56,9 @@ export function NewCardModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+      <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
           <span className="text-sm font-semibold">Add to Board</span>
           <button
@@ -149,7 +149,7 @@ export function NewCardModal({
             </button>
             <button
               type="submit"
-              className="h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium"
+              className="btn-pop h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
             >
               Add Card
             </button>
@@ -202,9 +202,9 @@ export function NewGameModal({ open, onClose, onCreate }: NewGameModalProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+      <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
           <span className="text-sm font-semibold">Create New Game</span>
           <button
@@ -295,7 +295,7 @@ export function NewGameModal({ open, onClose, onCreate }: NewGameModalProps) {
             </button>
             <button
               type="submit"
-              className="h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium"
+              className="btn-pop h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
             >
               Create Game &amp; Board
             </button>
@@ -359,9 +359,9 @@ export function NewNoteModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+      <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
           <span className="text-sm font-semibold">New Second Brain Note</span>
           <button
@@ -441,7 +441,7 @@ export function NewNoteModal({
             </button>
             <button
               type="submit"
-              className="h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium"
+              className="btn-pop h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
             >
               Create Note
             </button>

@@ -55,23 +55,31 @@ export function CardDrawer({
   };
 
   return (
-    <aside className="fixed top-10 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
-      <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
-        <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-medium truncate">
-          {game.name} · {currentCol?.title ?? ""}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            commitEdits();
-            onClose();
-          }}
-          className="p-1.5 rounded-md hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-          aria-label="Close card inspector"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <>
+      <div
+        onClick={() => {
+          commitEdits();
+          onClose();
+        }}
+        className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-25 bg-black/25 backdrop-blur-[1.5px]"
+      />
+      <aside className="animate-drawer-slide fixed top-10 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
+        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-medium truncate">
+            {game.name} · {currentCol?.title ?? ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              commitEdits();
+              onClose();
+            }}
+            className="btn-subtle p-1.5 rounded-md hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+            aria-label="Close card inspector"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
       <div className="p-5 space-y-5 overflow-y-auto scroll-thin flex-1">
         <div className="space-y-2">
@@ -205,18 +213,19 @@ export function CardDrawer({
             commitEdits();
             onClose();
           }}
-          className="h-8 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90"
+          className="btn-pop h-8 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
         >
           Done
         </button>
         <button
           type="button"
           onClick={() => onArchiveCard(card.id)}
-          className="h-8 px-3 rounded-lg hover:bg-[var(--secondary)] text-xs text-[var(--error)]"
+          className="btn-subtle h-8 px-3 rounded-lg hover:bg-[var(--secondary)] text-xs text-[var(--error)] cursor-pointer"
         >
           Archive card
         </button>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

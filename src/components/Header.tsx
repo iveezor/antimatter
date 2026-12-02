@@ -215,7 +215,7 @@ export function Header({
                 onClick={onInstallUpdate}
                 disabled={installingUpdate}
                 title={`Download and install Antimatter v${availableUpdateVersion}`}
-                className="h-7 px-2.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/40 text-[var(--success)] hover:bg-[var(--success)] hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-75"
+                className="btn-pop h-7 px-2.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/40 text-[var(--success)] hover:bg-[var(--success)] hover:text-white text-xs font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-75 cursor-pointer"
               >
                 <ArrowDownToLine
                   className={`w-3.5 h-3.5 ${installingUpdate ? "animate-bounce" : ""}`}
@@ -235,7 +235,7 @@ export function Header({
               onClick={onSync}
               disabled={syncing}
               title="Sync with Cloud Brain"
-              className="h-7 px-2 rounded-md hover:bg-[var(--secondary)] flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors disabled:opacity-60"
+              className="btn-subtle h-7 px-2 rounded-md hover:bg-[var(--secondary)] flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${
@@ -255,7 +255,7 @@ export function Header({
               <button
                 type="button"
                 onClick={onPrimaryAction}
-                className="h-7 px-2.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity flex items-center gap-1 shrink-0"
+                className="btn-pop h-7 px-2.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{primaryLabel}</span>
@@ -268,7 +268,7 @@ export function Header({
                 onClick={onOpenSettings}
                 title="Sync & Specs Settings"
                 aria-label="Open settings"
-                className="w-7 h-7 rounded-md hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                className="btn-subtle w-7 h-7 rounded-md hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
               >
                 <Settings className="w-3.5 h-3.5" />
               </button>

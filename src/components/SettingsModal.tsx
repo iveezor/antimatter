@@ -94,9 +94,9 @@ export function SettingsModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 top-10 bottom-0 z-50 bg-black/55 flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/55 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-2xl max-h-[85vh] bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="animate-modal-pop w-full max-w-2xl max-h-[85vh] bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold">

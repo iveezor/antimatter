@@ -91,10 +91,10 @@ export function SecondBrainView({
         key={note.path}
         type="button"
         onClick={() => onSelectNote(note.path)}
-        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors truncate ${
+        className={`btn-subtle w-full text-left px-2.5 py-1.5 rounded-lg text-xs truncate cursor-pointer ${
           active
-            ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium"
-            : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+            ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium shadow-xs"
+            : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]/80 hover:text-[var(--foreground)]"
         }`}
       >
         {note.title}
@@ -103,7 +103,7 @@ export function SecondBrainView({
   };
 
   return (
-    <section className="flex-1 flex flex-col md:flex-row min-h-0">
+    <section className="flex-1 flex flex-col md:flex-row min-h-0 animate-view-enter">
       {/* Human-Friendly Hierarchical Folder Tree */}
       <div className="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--sidebar)]/50 flex flex-col max-h-64 md:max-h-none">
         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
@@ -113,7 +113,7 @@ export function SecondBrainView({
           <button
             type="button"
             onClick={onOpenNewNote}
-            className="text-xs text-[var(--primary)] hover:underline font-medium"
+            className="btn-subtle text-xs text-[var(--primary)] hover:underline font-medium cursor-pointer"
           >
             + New Note
           </button>
@@ -146,11 +146,11 @@ export function SecondBrainView({
                   onClick={() =>
                     setCollapsed((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
                   }
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)]"
+                  className="btn-subtle w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-[var(--muted-foreground)] transition-transform ${
+                      className={`w-3.5 h-3.5 text-[var(--muted-foreground)] transition-transform duration-200 ${
                         isCollapsed ? "-rotate-90" : ""
                       }`}
                     />
@@ -161,36 +161,41 @@ export function SecondBrainView({
                   </span>
                 </button>
 
-                {!isCollapsed && (
-                  <div className="mt-0.5 ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5">
-                    {items.length === 0 ? (
-                      <div className="px-2.5 py-1 text-xs text-[var(--muted-foreground)] opacity-60">
-                        Empty
-                      </div>
-                    ) : cat.id === "games" ? (
-                      Object.entries(
-                        items.reduce<Record<string, BrainNote[]>>((acc, n) => {
-                          const label =
-                            (n.gameId && gameNameMap.get(n.gameId)) ||
-                            n.gameId ||
-                            "Other";
-                          if (!acc[label]) acc[label] = [];
-                          acc[label].push(n);
-                          return acc;
-                        }, {})
-                      ).map(([gameLabel, gNotes]) => (
-                        <div key={gameLabel} className="space-y-0.5">
-                          <div className="px-2 pt-1.5 pb-0.5 text-xs text-[var(--muted-foreground)] opacity-75">
-                            {gameLabel}
-                          </div>
-                          {gNotes.map(renderNoteRow)}
+                <div
+                  className="accordion-grid"
+                  data-collapsed={isCollapsed ? "true" : "false"}
+                >
+                  <div className="accordion-inner">
+                    <div className="mt-0.5 ml-4 pl-2.5 border-l border-[var(--border)] space-y-0.5 pb-1">
+                      {items.length === 0 ? (
+                        <div className="px-2.5 py-1 text-xs text-[var(--muted-foreground)] opacity-60">
+                          Empty
                         </div>
-                      ))
-                    ) : (
-                      items.map(renderNoteRow)
-                    )}
+                      ) : cat.id === "games" ? (
+                        Object.entries(
+                          items.reduce<Record<string, BrainNote[]>>((acc, n) => {
+                            const label =
+                              (n.gameId && gameNameMap.get(n.gameId)) ||
+                              n.gameId ||
+                              "Other";
+                            if (!acc[label]) acc[label] = [];
+                            acc[label].push(n);
+                            return acc;
+                          }, {})
+                        ).map(([gameLabel, gNotes]) => (
+                          <div key={gameLabel} className="space-y-0.5">
+                            <div className="px-2 pt-1.5 pb-0.5 text-xs text-[var(--muted-foreground)] opacity-75">
+                              {gameLabel}
+                            </div>
+                            {gNotes.map(renderNoteRow)}
+                          </div>
+                        ))
+                      ) : (
+                        items.map(renderNoteRow)
+                      )}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -201,9 +206,10 @@ export function SecondBrainView({
       <div className="flex-1 min-w-0 flex flex-col overflow-y-auto scroll-thin p-5 sm:p-7">
         {activeNote ? (
           <div
+            key={activeNote.path}
             className={`${
-              mode === "split" ? "max-w-6xl" : "max-w-3xl"
-            } w-full mx-auto space-y-4 flex-1 flex flex-col`}
+              mode === "split" ? "max-w-none" : "max-w-4xl"
+            } w-full mx-auto space-y-4 flex-1 flex flex-col animate-view-enter`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 min-w-0 flex-1">
@@ -225,7 +231,7 @@ export function SecondBrainView({
                     type="button"
                     onClick={() => setMode("preview")}
                     title="Rendered Markdown preview"
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-colors ${
+                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
                       mode === "preview"
                         ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -238,7 +244,7 @@ export function SecondBrainView({
                     type="button"
                     onClick={() => setMode("split")}
                     title="Side-by-side editor and live preview"
-                    className={`hidden lg:flex px-2.5 py-1 rounded-md items-center gap-1.5 transition-colors ${
+                    className={`hidden lg:flex px-2.5 py-1 rounded-md items-center gap-1.5 transition-all cursor-pointer ${
                       mode === "split"
                         ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -251,7 +257,7 @@ export function SecondBrainView({
                     type="button"
                     onClick={() => setMode("edit")}
                     title="Edit raw Markdown"
-                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-colors ${
+                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
                       mode === "edit"
                         ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -268,9 +274,9 @@ export function SecondBrainView({
                     disabled={saving || !isDirty}
                     onClick={handleSave}
                     title="Save note (Ctrl+S)"
-                    className={`h-8 px-3.5 rounded-lg text-xs font-medium transition-colors shrink-0 disabled:opacity-50 ${
+                    className={`btn-pop h-8 px-3.5 rounded-lg text-xs font-medium shrink-0 disabled:opacity-50 cursor-pointer ${
                       isDirty
-                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90"
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
                         : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
                     }`}
                   >
@@ -282,14 +288,18 @@ export function SecondBrainView({
 
             {mode === "preview" ? (
               <div
+                key="sb-preview"
                 onDoubleClick={() => setMode("edit")}
                 title="Double-click to edit Markdown"
-                className="w-full flex-1 min-h-[280px] p-5 sm:p-6 rounded-xl bg-[var(--card)] border border-[var(--card-border)]"
+                className="animate-view-enter w-full flex-1 min-h-[300px] p-5 sm:p-7 rounded-xl bg-[var(--card)] border border-[var(--card-border)]"
               >
                 <MarkdownView content={draftBody} />
               </div>
             ) : mode === "split" ? (
-              <div className="flex-1 min-h-[340px] grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div
+                key="sb-split"
+                className="animate-view-enter flex-1 min-h-[360px] grid grid-cols-1 lg:grid-cols-2 gap-4"
+              >
                 <textarea
                   value={draftBody}
                   onChange={(e) => {
@@ -299,14 +309,15 @@ export function SecondBrainView({
                   onKeyDown={handleEditorKeyDown}
                   spellCheck={false}
                   placeholder="Write Markdown…"
-                  className="w-full h-full min-h-[340px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none scroll-thin"
+                  className="w-full h-full min-h-[360px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none scroll-thin"
                 />
-                <div className="w-full h-full min-h-[340px] p-5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-y-auto scroll-thin">
+                <div className="w-full h-full min-h-[360px] p-6 rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-y-auto scroll-thin">
                   <MarkdownView content={draftBody} />
                 </div>
               </div>
             ) : (
               <textarea
+                key="sb-edit"
                 value={draftBody}
                 onChange={(e) => {
                   setDraftBody(e.target.value);
@@ -316,7 +327,7 @@ export function SecondBrainView({
                 rows={16}
                 spellCheck={false}
                 placeholder="Write Markdown…"
-                className="w-full flex-1 min-h-[320px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y scroll-thin"
+                className="animate-view-enter w-full flex-1 min-h-[340px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y scroll-thin"
               />
             )}
 
@@ -334,11 +345,13 @@ export function SecondBrainView({
                   ))}
                 </div>
               </div>
-              <span className="opacity-60">{activeNote.path}</span>
+              <span className="opacity-60 font-mono text-[11px]">
+                {activeNote.path}
+              </span>
             </div>
 
             {savedNotice && (
-              <div className="text-xs text-[var(--success)]">
+              <div className="text-xs text-[var(--success)] animate-view-enter">
                 Saved to your Second Brain and refreshed index.
               </div>
             )}

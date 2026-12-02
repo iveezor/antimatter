@@ -1,13 +1,25 @@
-import { useState } from "react";
-import { Check, FileText, Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Check,
+  Columns2,
+  ExternalLink,
+  Eye,
+  FileText,
+  Kanban,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import type { BrainNote, GameBoard, KanbanCard } from "../types";
-import { stripMarkdownSnippet } from "./MarkdownView";
+import { MarkdownView, stripMarkdownSnippet } from "./MarkdownView";
+
+type NoteMode = "preview" | "split" | "edit";
 
 interface GameWorkspaceProps {
   game: GameBoard;
   gameNotes: BrainNote[];
   search: string;
   onUpdateBoard: (board: GameBoard) => void;
+  onSaveNote: (path: string, body: string) => Promise<void>;
   onOpenCard: (card: KanbanCard) => void;
   onOpenAddCard: (colId: string) => void;
   onOpenBrainNote: (notePath: string) => void;
@@ -19,6 +31,7 @@ export function GameWorkspace({
   gameNotes,
   search,
   onUpdateBoard,
+  onSaveNote,
   onOpenCard,
   onOpenAddCard,
   onOpenBrainNote,
@@ -30,7 +43,84 @@ export function GameWorkspace({
   const [addingCol, setAddingCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
 
+  // Full-screen Game Notes state
+  const [selectedNotePath, setSelectedNotePath] = useState<string | null>(
+    gameNotes[0]?.path ?? null
+  );
+  const [noteMode, setNoteMode] = useState<NoteMode>("preview");
+  const [draftBody, setDraftBody] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
   const q = search.trim().toLowerCase();
+
+  const filteredNotes = gameNotes.filter((n) => {
+    if (!q) return true;
+    return (n.title + " " + n.body + " " + n.keywords.join(" "))
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const activeNote =
+    filteredNotes.find((n) => n.path === selectedNotePath) ||
+    gameNotes.find((n) => n.path === selectedNotePath) ||
+    filteredNotes[0] ||
+    gameNotes[0] ||
+    null;
+
+  useEffect(() => {
+    if (!gameNotes.some((n) => n.path === selectedNotePath)) {
+      setSelectedNotePath(gameNotes[0]?.path ?? null);
+    }
+  }, [game.id, gameNotes, selectedNotePath]);
+
+  useEffect(() => {
+    setDraftBody(activeNote?.body ?? "");
+    setSavedNotice(false);
+  }, [activeNote?.path, activeNote?.body]);
+
+  const isDirty = Boolean(activeNote) && draftBody !== (activeNote?.body ?? "");
+
+  const handleSaveActiveNote = useCallback(async () => {
+    if (!activeNote || savingNote) return;
+    setSavingNote(true);
+    try {
+      await onSaveNote(activeNote.path, draftBody);
+      setSavedNotice(true);
+    } finally {
+      setSavingNote(false);
+    }
+  }, [activeNote, draftBody, onSaveNote, savingNote]);
+
+  useEffect(() => {
+    if (tab !== "notes") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        if (!activeNote) return;
+        e.preventDefault();
+        handleSaveActiveNote();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, activeNote, handleSaveActiveNote]);
+
+  const handleEditorKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const nextValue = draftBody.slice(0, start) + "  " + draftBody.slice(end);
+      setDraftBody(nextValue);
+      setSavedNotice(false);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      });
+    }
+  };
 
   const handleDropOnColumn = (colId: string) => {
     setDragOverCol(null);
@@ -67,9 +157,12 @@ export function GameWorkspace({
   };
 
   return (
-    <section className="flex-1 flex flex-col min-h-0">
+    <section
+      key={game.id}
+      className="flex-1 flex flex-col min-h-0 animate-view-enter"
+    >
       {/* Sub-header */}
-      <div className="px-4 sm:px-6 pt-3.5 pb-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-4 sm:px-6 py-3 border-b border-[var(--border)] bg-[var(--background)]/80 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <p className="text-xs text-[var(--muted-foreground)] truncate max-w-2xl">
           {game.pitch || "Dedicated board and notes for this game."}
         </p>
@@ -78,31 +171,36 @@ export function GameWorkspace({
           <button
             type="button"
             onClick={() => setTab("board")}
-            className={`px-3 py-1.5 rounded-md transition-colors ${
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
               tab === "board"
                 ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             }`}
           >
-            Board
+            <Kanban className="w-3.5 h-3.5" />
+            <span>Board</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("notes")}
-            className={`px-3 py-1.5 rounded-md transition-colors ${
+            className={`px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-all duration-200 cursor-pointer ${
               tab === "notes"
                 ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             }`}
           >
-            Game Notes ({gameNotes.length})
+            <FileText className="w-3.5 h-3.5" />
+            <span>Game Notes ({gameNotes.length})</span>
           </button>
         </div>
       </div>
 
       {/* Single-Axis Horizontal-Scrolling Kanban */}
       {tab === "board" ? (
-        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto scroll-thin p-4 sm:p-6">
+        <div
+          key="board-pane"
+          className="flex-1 min-h-0 overflow-x-auto overflow-y-auto scroll-thin p-4 sm:p-6 animate-view-enter"
+        >
           <div className="flex flex-row flex-nowrap gap-4 items-start min-w-max pb-4">
             {game.columns.map((col) => {
               const colCards = game.cards.filter((c) => {
@@ -122,14 +220,18 @@ export function GameWorkspace({
                     e.preventDefault();
                     setDragOverCol(col.id);
                   }}
-                  onDragLeave={() => setDragOverCol((prev) => (prev === col.id ? null : prev))}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setDragOverCol((prev) => (prev === col.id ? null : prev));
+                    }
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
                     handleDropOnColumn(col.id);
                   }}
-                  className={`w-72 shrink-0 rounded-xl border flex flex-col transition-colors ${
+                  className={`w-76 shrink-0 rounded-xl border flex flex-col transition-all duration-200 ${
                     isDragTarget
-                      ? "bg-[var(--secondary)] border-[var(--primary)]"
+                      ? "bg-[var(--primary)]/[0.06] border-[var(--primary)] ring-2 ring-[var(--primary)]/20 scale-[1.008]"
                       : "bg-[var(--sidebar)] border-[var(--border)]"
                   }`}
                 >
@@ -140,22 +242,33 @@ export function GameWorkspace({
                         style={{ backgroundColor: col.dot }}
                       />
                       <span className="text-sm font-medium">{col.title}</span>
-                      <span className="text-xs text-[var(--muted-foreground)]">
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-[var(--secondary)]/80 text-[var(--muted-foreground)]">
                         {colCards.length}
                       </span>
                     </div>
                   </div>
 
-                  <div className="px-2.5 pb-2 space-y-2.5 min-h-[80px]">
+                  <div className="px-2.5 pb-2 space-y-2.5 min-h-[84px]">
+                    {isDragTarget && (
+                      <div className="h-1.5 rounded-full bg-[var(--primary)]/70 animate-pulse mx-1" />
+                    )}
+
                     {colCards.length === 0 ? (
-                      <div className="py-5 text-center text-xs text-[var(--muted-foreground)] opacity-60">
-                        Drop a card here
+                      <div
+                        className={`py-6 rounded-lg border border-dashed text-center text-xs transition-colors ${
+                          isDragTarget
+                            ? "border-[var(--primary)]/60 text-[var(--primary)] bg-[var(--primary)]/5"
+                            : "border-[var(--border)]/70 text-[var(--muted-foreground)] opacity-65"
+                        }`}
+                      >
+                        {isDragTarget ? "Release to move here" : "Drop a card here"}
                       </div>
                     ) : (
                       colCards.map((card) => {
                         const done = card.checklist.filter((i) => i.done).length;
                         const total = card.checklist.length;
                         const noteCount = card.notePaths.length;
+                        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
                         return (
                           <div
@@ -167,8 +280,10 @@ export function GameWorkspace({
                               setDragOverCol(null);
                             }}
                             onClick={() => onOpenCard(card)}
-                            className={`p-3.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)] cursor-pointer transition-colors space-y-2 ${
-                              draggedCardId === card.id ? "opacity-50" : ""
+                            className={`card-pop animate-card-in p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)]/75 cursor-pointer space-y-2.5 ${
+                              draggedCardId === card.id
+                                ? "opacity-40 scale-[0.97] border-[var(--primary)]"
+                                : ""
                             }`}
                           >
                             <div className="text-sm font-medium leading-snug text-[var(--foreground)]">
@@ -179,10 +294,28 @@ export function GameWorkspace({
                                 {card.desc}
                               </p>
                             )}
+                            {total > 0 && (
+                              <div className="w-full h-1 rounded-full bg-[var(--secondary)] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-300"
+                                  style={{
+                                    width: `${pct}%`,
+                                    backgroundColor:
+                                      pct === 100
+                                        ? "var(--success)"
+                                        : "var(--primary)",
+                                  }}
+                                />
+                              </div>
+                            )}
                             {(total > 0 || noteCount > 0) && (
-                              <div className="pt-1 flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                              <div className="pt-0.5 flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
                                 {total > 0 && (
-                                  <span className="flex items-center gap-1">
+                                  <span
+                                    className={`flex items-center gap-1 ${
+                                      done === total ? "text-[var(--success)]" : ""
+                                    }`}
+                                  >
                                     <Check className="w-3.5 h-3.5" />
                                     {done}/{total}
                                   </span>
@@ -205,7 +338,7 @@ export function GameWorkspace({
                     <button
                       type="button"
                       onClick={() => onOpenAddCard(col.id)}
-                      className="w-full py-2 px-2.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] text-left flex items-center gap-1.5 transition-colors"
+                      className="btn-subtle w-full py-2 px-2.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] text-left flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add card</span>
@@ -220,7 +353,7 @@ export function GameWorkspace({
               {addingCol ? (
                 <form
                   onSubmit={handleAddColumn}
-                  className="p-3 rounded-xl bg-[var(--sidebar)] border border-[var(--border)] space-y-2.5"
+                  className="animate-modal-pop p-3 rounded-xl bg-[var(--sidebar)] border border-[var(--border)] space-y-2.5"
                 >
                   <input
                     autoFocus
@@ -233,7 +366,7 @@ export function GameWorkspace({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="submit"
-                      className="h-7 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium"
+                      className="btn-pop h-7 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer"
                     >
                       Add
                     </button>
@@ -243,7 +376,7 @@ export function GameWorkspace({
                         setAddingCol(false);
                         setNewColTitle("");
                       }}
-                      className="h-7 px-2.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                      className="btn-subtle h-7 px-2.5 rounded-lg text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -253,7 +386,7 @@ export function GameWorkspace({
                 <button
                   type="button"
                   onClick={() => setAddingCol(true)}
-                  className="w-full py-3 px-4 rounded-xl border border-dashed border-[var(--border)] hover:border-[var(--primary)] hover:bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center gap-2 transition-colors"
+                  className="btn-subtle w-full py-3 px-4 rounded-xl border border-dashed border-[var(--border)] hover:border-[var(--primary)] hover:bg-[var(--sidebar)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add column</span>
@@ -263,48 +396,231 @@ export function GameWorkspace({
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto scroll-thin p-4 sm:p-6">
-          <div className="max-w-3xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold">Notes for {game.name}</h2>
-                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                  Antigravity pulls these automatically whenever you work on this game.
+        /* Full-Screen Two-Pane Game Notes Workspace */
+        <div
+          key="notes-pane"
+          className="flex-1 min-h-0 flex flex-col md:flex-row animate-view-enter"
+        >
+          {gameNotes.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-4">
+              <div className="w-11 h-11 rounded-xl bg-[var(--secondary)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)]">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-semibold">
+                  No notes for {game.name} yet
+                </div>
+                <p className="text-xs text-[var(--muted-foreground)] max-w-md leading-relaxed">
+                  Add design docs, system specs, or Roblox pitfalls specific to {game.name}. Antigravity pulls these automatically whenever you work on this game.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onOpenAddGameNote}
-                className="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium"
+                className="btn-pop h-9 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
-                + Add Note
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create First Game Note</span>
               </button>
             </div>
-
-            {gameNotes.length === 0 ? (
-              <div className="p-6 rounded-xl border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">
-                No notes for {game.name} yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {gameNotes.map((note) => (
+          ) : (
+            <>
+              {/* Left Note List Rail */}
+              <div className="w-full md:w-72 lg:w-80 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border)] bg-[var(--sidebar)]/45 flex flex-col max-h-56 md:max-h-none">
+                <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[var(--muted-foreground)] truncate">
+                    {game.name} Notes ({filteredNotes.length})
+                  </span>
                   <button
-                    key={note.path}
                     type="button"
-                    onClick={() => onOpenBrainNote(note.path)}
-                    className="w-full text-left p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)] transition-colors space-y-1.5"
+                    onClick={onOpenAddGameNote}
+                    className="btn-subtle text-xs text-[var(--primary)] hover:underline font-medium shrink-0 cursor-pointer"
                   >
-                    <div className="text-sm font-medium text-[var(--foreground)]">
-                      {note.title}
-                    </div>
-                    <p className="text-xs text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
-                      {stripMarkdownSnippet(note.body)}
-                    </p>
+                    + Add Note
                   </button>
-                ))}
+                </div>
+
+                <div className="p-2.5 space-y-1.5 overflow-y-auto scroll-thin flex-1">
+                  {filteredNotes.length === 0 ? (
+                    <div className="px-3 py-4 text-xs text-[var(--muted-foreground)] text-center">
+                      No matching notes for "{search}".
+                    </div>
+                  ) : (
+                    filteredNotes.map((note) => {
+                      const active = activeNote?.path === note.path;
+                      return (
+                        <button
+                          key={note.path}
+                          type="button"
+                          onClick={() => setSelectedNotePath(note.path)}
+                          className={`btn-subtle w-full text-left p-3 rounded-xl border space-y-1 cursor-pointer ${
+                            active
+                              ? "bg-[var(--card)] border-[var(--primary)]/70 shadow-xs"
+                              : "bg-transparent border-transparent hover:bg-[var(--secondary)]/70 hover:border-[var(--border)]"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-[var(--foreground)] truncate">
+                            {note.title}
+                          </div>
+                          <p className="text-[11px] text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
+                            {stripMarkdownSnippet(note.body) || "Empty note"}
+                          </p>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            )}
-          </div>
+
+              {/* Right Full-Width Markdown Reader & Editor */}
+              <div className="flex-1 min-w-0 flex flex-col overflow-y-auto scroll-thin p-5 sm:p-7">
+                {activeNote && (
+                  <div
+                    key={activeNote.path}
+                    className="w-full max-w-5xl mx-auto space-y-4 flex-1 flex flex-col animate-view-enter"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="text-xs text-[var(--muted-foreground)]">
+                          Games / {game.name}
+                        </div>
+                        <h2 className="text-lg font-semibold tracking-tight text-[var(--foreground)] truncate">
+                          {activeNote.title}
+                        </h2>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--sidebar)] p-0.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setNoteMode("preview")}
+                            className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+                              noteMode === "preview"
+                                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                            }`}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Preview</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNoteMode("split")}
+                            className={`hidden xl:flex px-2.5 py-1 rounded-md items-center gap-1.5 transition-all cursor-pointer ${
+                              noteMode === "split"
+                                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                            }`}
+                          >
+                            <Columns2 className="w-3.5 h-3.5" />
+                            <span>Split</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNoteMode("edit")}
+                            className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+                              noteMode === "edit"
+                                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm"
+                                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                            }`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
+
+                        {(noteMode !== "preview" || isDirty) && (
+                          <button
+                            type="button"
+                            disabled={savingNote || !isDirty}
+                            onClick={handleSaveActiveNote}
+                            title="Save note (Ctrl+S)"
+                            className={`btn-pop h-8 px-3.5 rounded-lg text-xs font-medium shrink-0 disabled:opacity-50 cursor-pointer ${
+                              isDirty
+                                ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                                : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
+                            }`}
+                          >
+                            {savingNote ? "Saving…" : isDirty ? "Save" : "Saved"}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenBrainNote(activeNote.path)}
+                          title="Open in full Second Brain tree"
+                          className="btn-subtle h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Second Brain</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {noteMode === "preview" ? (
+                      <div
+                        key="gm-preview"
+                        onDoubleClick={() => setNoteMode("edit")}
+                        title="Double-click to edit Markdown"
+                        className="animate-view-enter w-full flex-1 min-h-[320px] p-5 sm:p-7 rounded-xl bg-[var(--card)] border border-[var(--card-border)]"
+                      >
+                        <MarkdownView content={draftBody} />
+                      </div>
+                    ) : noteMode === "split" ? (
+                      <div
+                        key="gm-split"
+                        className="animate-view-enter flex-1 min-h-[360px] grid grid-cols-1 xl:grid-cols-2 gap-4"
+                      >
+                        <textarea
+                          value={draftBody}
+                          onChange={(e) => {
+                            setDraftBody(e.target.value);
+                            setSavedNotice(false);
+                          }}
+                          onKeyDown={handleEditorKeyDown}
+                          spellCheck={false}
+                          placeholder="Write Markdown…"
+                          className="w-full h-full min-h-[360px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none scroll-thin"
+                        />
+                        <div className="w-full h-full min-h-[360px] p-6 rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-y-auto scroll-thin">
+                          <MarkdownView content={draftBody} />
+                        </div>
+                      </div>
+                    ) : (
+                      <textarea
+                        key="gm-edit"
+                        value={draftBody}
+                        onChange={(e) => {
+                          setDraftBody(e.target.value);
+                          setSavedNotice(false);
+                        }}
+                        onKeyDown={handleEditorKeyDown}
+                        rows={16}
+                        spellCheck={false}
+                        placeholder="Write Markdown…"
+                        className="animate-view-enter w-full flex-1 min-h-[340px] p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] font-mono text-[13px] leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-y scroll-thin"
+                      />
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
+                      <span>
+                        Antigravity pulls this automatically when you work on {game.name}.
+                      </span>
+                      <span className="opacity-60 font-mono text-[11px]">
+                        {activeNote.path}
+                      </span>
+                    </div>
+
+                    {savedNotice && (
+                      <div className="text-xs text-[var(--success)] animate-view-enter">
+                        Saved to your Cloud Brain and refreshed index.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
     </section>
