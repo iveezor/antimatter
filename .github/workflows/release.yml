@@ -7,7 +7,27 @@ on:
       - "v*"
 
 jobs:
+  prepare-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create single draft release before matrix builds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "${{ github.ref_name }}" \
+              --repo "${{ github.repository }}" \
+              --draft \
+              --title "Antimatter ${{ github.ref_name }}" \
+              --notes "Native Windows (.msi/.exe) and Linux (.deb/.AppImage) builds of Antimatter with signed auto-update support."
+          fi
+
   build:
+    needs: prepare-release
+    if: always() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
     permissions:
       contents: write
     strategy:
