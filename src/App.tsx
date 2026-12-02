@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import * as updater from "./api/updater";
 import * as api from "./api/vault";
 import { AllGamesView } from "./components/AllGamesView";
 import { CardDrawer } from "./components/CardDrawer";
@@ -33,6 +34,12 @@ export default function App() {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.1.2");
+  const [availableUpdate, setAvailableUpdate] =
+    useState<updater.AvailableUpdate | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
   );
@@ -150,6 +157,57 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    updater.getAppVersion().then(setAppVersion).catch(() => {});
+    if (!api.isTauriRuntime()) return;
+    const timer = window.setTimeout(() => {
+      updater
+        .checkForAppUpdate()
+        .then((found) => {
+          if (found) setAvailableUpdate(found);
+        })
+        .catch(() => {
+          // Silently ignore offline / transient network errors on startup
+        });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const handleCheckUpdate = useCallback(async () => {
+    if (!api.isTauriRuntime()) {
+      showToast("Auto-updates run in the desktop app.");
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const found = await updater.checkForAppUpdate();
+      if (found) {
+        setAvailableUpdate(found);
+        showToast(`Antimatter v${found.version} is available!`);
+      } else {
+        setAvailableUpdate(null);
+        showToast(`You're up to date (v${appVersion}).`);
+      }
+    } catch (err) {
+      showToast(`Update check failed: ${String(err)}`, true);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [appVersion, showToast]);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!availableUpdate || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateProgress(0);
+    try {
+      await updater.installAppUpdate(availableUpdate, setUpdateProgress);
+    } catch (err) {
+      showToast(`Update install failed: ${String(err)}`, true);
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
+  }, [availableUpdate, installingUpdate, showToast]);
 
   const handleToggleSidebar = useCallback(() => {
     if (window.innerWidth < 768) {
@@ -344,6 +402,10 @@ export default function App() {
         sidebarOpen={sidebarOpen}
         onToggleSidebar={handleToggleSidebar}
         onOpenSettings={() => setSettingsOpen(true)}
+        availableUpdateVersion={availableUpdate?.version ?? null}
+        installingUpdate={installingUpdate}
+        updateProgress={updateProgress}
+        onInstallUpdate={handleInstallUpdate}
         isMaximized={isMaximized}
         isFocused={isFocused}
       />
@@ -494,6 +556,13 @@ export default function App() {
         config={snapshot.config}
         syncStatus={snapshot.syncStatus}
         syncing={syncing}
+        appVersion={appVersion}
+        availableUpdateVersion={availableUpdate?.version ?? null}
+        checkingUpdate={checkingUpdate}
+        installingUpdate={installingUpdate}
+        updateProgress={updateProgress}
+        onCheckUpdate={handleCheckUpdate}
+        onInstallUpdate={handleInstallUpdate}
         onClose={() => setSettingsOpen(false)}
         onSaveConfig={handleSaveConfig}
         onSyncNow={handleSyncNow}

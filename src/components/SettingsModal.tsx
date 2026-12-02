@@ -8,6 +8,13 @@ interface SettingsModalProps {
   config: AppConfig;
   syncStatus: SyncStatus;
   syncing: boolean;
+  appVersion: string;
+  availableUpdateVersion: string | null;
+  checkingUpdate: boolean;
+  installingUpdate: boolean;
+  updateProgress: number | null;
+  onCheckUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
   onClose: () => void;
   onSaveConfig: (cfg: AppConfig) => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -19,6 +26,13 @@ export function SettingsModal({
   config,
   syncStatus,
   syncing,
+  appVersion,
+  availableUpdateVersion,
+  checkingUpdate,
+  installingUpdate,
+  updateProgress,
+  onCheckUpdate,
+  onInstallUpdate,
   onClose,
   onSaveConfig,
   onSyncNow,
@@ -89,7 +103,7 @@ export function SettingsModal({
               Antimatter — Sync &amp; Technical Specs
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)]">
-              Tauri v2 + React
+              v{appVersion} · Tauri v2
             </span>
           </div>
           <button
@@ -274,6 +288,42 @@ export function SettingsModal({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-3 border-t border-[var(--border)]">
+                  <div>
+                    <div className="font-medium text-[var(--foreground)]">
+                      App Updates (v{appVersion})
+                    </div>
+                    <div className="text-[var(--muted-foreground)]">
+                      {availableUpdateVersion
+                        ? `Antimatter v${availableUpdateVersion} is ready to install.`
+                        : "Checks signed GitHub Releases automatically on launch."}
+                    </div>
+                  </div>
+                  {availableUpdateVersion ? (
+                    <button
+                      type="button"
+                      disabled={installingUpdate}
+                      onClick={onInstallUpdate}
+                      className="h-8 px-3 rounded-lg bg-[var(--success)] text-white font-medium hover:opacity-90 transition-opacity shrink-0 disabled:opacity-60"
+                    >
+                      {installingUpdate
+                        ? updateProgress !== null
+                          ? `Updating ${updateProgress}%…`
+                          : "Installing…"
+                        : `Install v${availableUpdateVersion} & Restart`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={checkingUpdate}
+                      onClick={onCheckUpdate}
+                      className="h-8 px-3 rounded-lg bg-[var(--secondary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] font-medium transition-colors shrink-0 disabled:opacity-60"
+                    >
+                      {checkingUpdate ? "Checking…" : "Check for Updates"}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

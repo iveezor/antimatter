@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  ArrowDownToLine,
   ChevronRight,
   PanelLeft,
   Plus,
@@ -25,6 +26,10 @@ interface HeaderProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   onOpenSettings?: () => void;
+  availableUpdateVersion?: string | null;
+  installingUpdate?: boolean;
+  updateProgress?: number | null;
+  onInstallUpdate?: () => void;
   isMaximized: boolean;
   isFocused: boolean;
   minimal?: boolean;
@@ -44,6 +49,10 @@ export function Header({
   sidebarOpen,
   onToggleSidebar,
   onOpenSettings,
+  availableUpdateVersion,
+  installingUpdate = false,
+  updateProgress = null,
+  onInstallUpdate,
   isMaximized,
   isFocused,
   minimal = false,
@@ -200,6 +209,27 @@ export function Header({
               isFocused ? "opacity-100" : "opacity-65"
             }`}
           >
+            {availableUpdateVersion && onInstallUpdate && (
+              <button
+                type="button"
+                onClick={onInstallUpdate}
+                disabled={installingUpdate}
+                title={`Download and install Antimatter v${availableUpdateVersion}`}
+                className="h-7 px-2.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/40 text-[var(--success)] hover:bg-[var(--success)] hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 disabled:opacity-75"
+              >
+                <ArrowDownToLine
+                  className={`w-3.5 h-3.5 ${installingUpdate ? "animate-bounce" : ""}`}
+                />
+                <span>
+                  {installingUpdate
+                    ? updateProgress !== null
+                      ? `Updating ${updateProgress}%`
+                      : "Updating…"
+                    : `Update v${availableUpdateVersion}`}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onSync}
