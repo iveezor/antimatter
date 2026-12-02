@@ -7,37 +7,15 @@ on:
       - "v*"
 
 jobs:
-  prepare-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create single draft release before matrix builds
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if ! gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "${{ github.ref_name }}" \
-              --repo "${{ github.repository }}" \
-              --draft \
-              --title "Antimatter ${{ github.ref_name }}" \
-              --notes "Native Windows (.msi/.exe) and Linux (.deb/.AppImage) builds of Antimatter with signed auto-update support."
-          fi
-
   build:
-    needs: prepare-release
-    if: always() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-latest
-            args: ""
+            artifact_name: bundle-windows
           - platform: ubuntu-22.04
-            args: ""
+            artifact_name: bundle-linux
 
     runs-on: ${{ matrix.platform }}
 
@@ -62,19 +40,26 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri v2 bundle
-        uses: tauri-apps/tauri-action@v0
+      - name: Build and sign Tauri v2 bundles
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: npm run tauri build
+
+      - name: Upload signed bundles
+        uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Antimatter ${{ github.ref_name }}"
-          releaseBody: "Native Windows (.msi/.exe) and Linux (.deb/.AppImage) builds of Antimatter with signed auto-update support."
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
+          name: ${{ matrix.artifact_name }}
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/msi/*.msi.sig
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/deb/*.deb.sig
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error
 
   publish:
     needs: build
@@ -83,8 +68,76 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Publish release with merged latest.json
+      - name: Download Windows and Linux bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Flatten bundle files and generate unified latest.json
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p dist-release
+          find release-assets -type f \( -name '*.msi' -o -name '*.msi.sig' -o -name '*-setup.exe' -o -name '*-setup.exe.sig' -o -name '*.deb' -o -name '*.deb.sig' -o -name '*.AppImage' -o -name '*.AppImage.sig' \) -exec cp {} dist-release/ \;
+          ls -lh dist-release/
+
+          VERSION="${TAG#v}"
+          PUB_DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+
+          MSI_FILE="$(basename "$(ls dist-release/*.msi | head -n1)")"
+          EXE_FILE="$(basename "$(ls dist-release/*-setup.exe | head -n1)")"
+          DEB_FILE="$(basename "$(ls dist-release/*.deb | head -n1)")"
+          APPIMAGE_FILE="$(basename "$(ls dist-release/*.AppImage | head -n1)")"
+
+          MSI_SIG="$(tr -d '\r\n' < "dist-release/${MSI_FILE}.sig")"
+          EXE_SIG="$(tr -d '\r\n' < "dist-release/${EXE_FILE}.sig")"
+          DEB_SIG="$(tr -d '\r\n' < "dist-release/${DEB_FILE}.sig")"
+          APPIMAGE_SIG="$(tr -d '\r\n' < "dist-release/${APPIMAGE_FILE}.sig")"
+
+          jq -n \
+            --arg version "$VERSION" \
+            --arg notes "Native Windows (.msi/.exe) and Linux (.deb/.AppImage) builds of Antimatter with signed auto-update support." \
+            --arg pub_date "$PUB_DATE" \
+            --arg msi_url "${BASE_URL}/${MSI_FILE}" \
+            --arg msi_sig "$MSI_SIG" \
+            --arg exe_url "${BASE_URL}/${EXE_FILE}" \
+            --arg exe_sig "$EXE_SIG" \
+            --arg deb_url "${BASE_URL}/${DEB_FILE}" \
+            --arg deb_sig "$DEB_SIG" \
+            --arg app_url "${BASE_URL}/${APPIMAGE_FILE}" \
+            --arg app_sig "$APPIMAGE_SIG" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $pub_date,
+              platforms: {
+                "windows-x86_64": { signature: $msi_sig, url: $msi_url },
+                "windows-x86_64-msi": { signature: $msi_sig, url: $msi_url },
+                "windows-x86_64-nsis": { signature: $exe_sig, url: $exe_url },
+                "linux-x86_64": { signature: $app_sig, url: $app_url },
+                "linux-x86_64-appimage": { signature: $app_sig, url: $app_url },
+                "linux-x86_64-deb": { signature: $deb_sig, url: $deb_url }
+              }
+            }' > dist-release/latest.json
+
+          cat dist-release/latest.json
+
+      - name: Create and publish unified GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
-          gh release edit "${{ github.ref_name }}" --repo "${{ github.repository }}" --draft=false --latest
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-release/* --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+          else
+            gh release create "$TAG" dist-release/* \
+              --repo "$REPO" \
+              --title "Antimatter $TAG" \
+              --notes "Native Windows (.msi/.exe) and Linux (.deb/.AppImage) builds of Antimatter with signed auto-update support." \
+              --latest
+          fi

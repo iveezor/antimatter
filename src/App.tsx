@@ -40,7 +40,7 @@ export default function App() {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.2.2");
+  const [appVersion, setAppVersion] = useState("0.2.3");
   const [availableUpdate, setAvailableUpdate] =
     useState<updater.AvailableUpdate | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
