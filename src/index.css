@@ -2,11 +2,13 @@
 
 :root {
   --background: #fafafa;
+  --titlebar: #f0f1f4;
   --sidebar: #f4f4f6;
   --card: #ffffff;
-  --secondary: #ebebef;
-  --border: #e4e4e9;
+  --secondary: #e8e9ee;
+  --border: #e2e3e8;
   --card-border: #e6e6eb;
+  --window-border: rgba(20, 21, 24, 0.14);
   --foreground: #141518;
   --muted-foreground: #666a73;
   --placeholder: #9095a0;
@@ -19,11 +21,13 @@
 
 .dark {
   --background: #101114;
+  --titlebar: #121418;
   --sidebar: #14161a;
   --card: #191b20;
   --secondary: #22252c;
-  --border: #262932;
+  --border: #252831;
   --card-border: #282b35;
+  --window-border: rgba(255, 255, 255, 0.08);
   --foreground: #eceef2;
   --muted-foreground: #9499a6;
   --placeholder: #646975;
@@ -45,8 +49,11 @@ body,
   margin: 0;
   padding: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   background-color: var(--background);
   color: var(--foreground);
+  overflow: hidden;
 }
 
 .scroll-thin::-webkit-scrollbar {

@@ -55,7 +55,7 @@ export function CardDrawer({
   };
 
   return (
-    <aside className="fixed top-12 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
+    <aside className="fixed top-10 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
       <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
         <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-medium truncate">
           {game.name} · {currentCol?.title ?? ""}

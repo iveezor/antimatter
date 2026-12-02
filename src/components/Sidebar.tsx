@@ -4,6 +4,7 @@ import type { GameBoard } from "../types";
 export type ActiveView = "game" | "all-games" | "brain";
 
 interface SidebarProps {
+  openDesktop: boolean;
   openMobile: boolean;
   onCloseMobile: () => void;
   view: ActiveView;
@@ -18,6 +19,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  openDesktop,
   openMobile,
   onCloseMobile,
   view,
@@ -42,14 +44,14 @@ export function Sidebar({
       {openMobile && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 z-20 bg-black/40 md:hidden"
+          className="fixed inset-x-0 top-10 bottom-0 z-20 bg-black/40 md:hidden"
         />
       )}
 
       <aside
-        className={`${
-          openMobile ? "flex" : "hidden"
-        } md:flex flex-col w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] z-20 fixed md:static top-12 bottom-0 left-0`}
+        className={`${openMobile ? "flex" : "hidden"} ${
+          openDesktop ? "md:flex" : "md:hidden"
+        } flex-col w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] z-20 fixed md:static top-10 bottom-0 left-0`}
       >
         <div className="p-3 space-y-5 flex-1 overflow-y-auto scroll-thin">
           {/* Primary Workspace Links */}

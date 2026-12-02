@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as api from "./api/vault";
 import { AllGamesView } from "./components/AllGamesView";
 import { CardDrawer } from "./components/CardDrawer";
@@ -26,7 +27,11 @@ export default function App() {
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(
     null
@@ -71,8 +76,70 @@ export default function App() {
   }, [hydrate, showToast]);
 
   useEffect(() => {
+    if (!api.isTauriRuntime()) return;
+    const appWindow = getCurrentWindow();
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+
+    appWindow
+      .isMaximized()
+      .then((max) => {
+        if (!disposed) setIsMaximized(max);
+      })
+      .catch(() => {});
+
+    appWindow
+      .isFocused()
+      .then((focused) => {
+        if (!disposed) setIsFocused(focused);
+      })
+      .catch(() => {});
+
+    appWindow
+      .onResized(() => {
+        appWindow
+          .isMaximized()
+          .then((max) => {
+            if (!disposed) setIsMaximized(max);
+          })
+          .catch(() => {});
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      })
+      .catch(() => {});
+
+    appWindow
+      .onFocusChanged(({ payload }) => {
+        if (!disposed) setIsFocused(payload);
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) {
+        unlisten();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
       if (e.key === "Escape") {
+        if (document.activeElement === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
         setActiveCardId(null);
         setSettingsOpen(false);
         setNewGameOpen(false);
@@ -84,10 +151,37 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const handleToggleSidebar = useCallback(() => {
+    if (window.innerWidth < 768) {
+      setMobileMenuOpen((v) => !v);
+    } else {
+      setSidebarOpen((v) => !v);
+    }
+  }, []);
+
+  const windowFrameClass = isMaximized
+    ? "h-screen flex flex-col bg-[var(--background)] text-[var(--foreground)] overflow-hidden"
+    : "h-screen flex flex-col bg-[var(--background)] text-[var(--foreground)] overflow-hidden border border-[var(--window-border)]";
+
   if (!snapshot) {
     return (
-      <div className="h-screen flex items-center justify-center text-xs text-[var(--muted-foreground)]">
-        Loading Antimatter…
+      <div className={windowFrameClass}>
+        <Header
+          title="Antimatter"
+          search=""
+          onSearchChange={() => {}}
+          syncing={false}
+          syncOk={true}
+          onSync={() => {}}
+          sidebarOpen={false}
+          onToggleSidebar={() => {}}
+          isMaximized={isMaximized}
+          isFocused={isFocused}
+          minimal
+        />
+        <div className="flex-1 flex items-center justify-center text-xs text-[var(--muted-foreground)]">
+          Loading Antimatter…
+        </div>
       </div>
     );
   }
@@ -235,22 +329,28 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-[var(--background)] text-[var(--foreground)] overflow-hidden">
+    <div className={windowFrameClass}>
       <Header
         title={headerTitle}
         subtitle={headerSub}
         search={search}
+        searchInputRef={searchInputRef}
         onSearchChange={setSearch}
         syncing={syncing}
         syncOk={snapshot.syncStatus.vaultExists}
         onSync={handleSyncNow}
         primaryLabel={primaryLabel}
         onPrimaryAction={handlePrimaryAction}
-        onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={handleToggleSidebar}
+        onOpenSettings={() => setSettingsOpen(true)}
+        isMaximized={isMaximized}
+        isFocused={isFocused}
       />
 
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
         <Sidebar
+          openDesktop={sidebarOpen}
           openMobile={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
           view={view}
