@@ -60,6 +60,14 @@ fn create_game(req: CreateGameRequest) -> Result<VaultSnapshot, String> {
 }
 
 #[tauri::command]
+fn delete_game(game_id: String) -> Result<VaultSnapshot, String> {
+    let cfg = config::load_config();
+    let vault_path = PathBuf::from(&cfg.vault_path);
+    vault::delete_game(&vault_path, &game_id)?;
+    load_workspace()
+}
+
+#[tauri::command]
 fn save_brain_note(path: String, body: String) -> Result<BrainNote, String> {
     let cfg = config::load_config();
     let vault_path = PathBuf::from(&cfg.vault_path);
@@ -187,6 +195,7 @@ pub fn run() {
             save_settings,
             save_game_board,
             create_game,
+            delete_game,
             save_brain_note,
             create_brain_note,
             sync_now,

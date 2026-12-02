@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
   Columns2,
+  Copy,
   Eye,
   FileText,
   Network,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { BRAIN_CATEGORIES, type BrainNote, type GameBoard } from "../types";
 import { BrainGraphView } from "./BrainGraphView";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { MarkdownView } from "./MarkdownView";
 
 type NoteViewMode = "preview" | "split" | "edit";
@@ -38,6 +40,11 @@ export function SecondBrainView({
   const [brainTab, setBrainTab] = useState<BrainTab>("notes");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [mode, setMode] = useState<NoteViewMode>("preview");
+  const [noteMenu, setNoteMenu] = useState<{
+    note: BrainNote;
+    x: number;
+    y: number;
+  } | null>(null);
   const activeNote =
     notes.find((n) => n.path === activeNotePath) || notes[0] || null;
 
@@ -96,6 +103,48 @@ export function SecondBrainView({
   const q = search.trim().toLowerCase();
   const gameNameMap = new Map(games.map((g) => [g.id, g.name]));
 
+  const noteMenuEntries: ContextMenuEntry[] = noteMenu
+    ? [
+        { type: "header", label: noteMenu.note.title },
+        {
+          type: "item",
+          label: "Open in Preview",
+          icon: <Eye className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            onSelectNote(noteMenu.note.path);
+            setMode("preview");
+          },
+        },
+        {
+          type: "item",
+          label: "Open in Split",
+          icon: <Columns2 className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            onSelectNote(noteMenu.note.path);
+            setMode("split");
+          },
+        },
+        {
+          type: "item",
+          label: "Open in Edit",
+          icon: <Pencil className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            onSelectNote(noteMenu.note.path);
+            setMode("edit");
+          },
+        },
+        { type: "divider" },
+        {
+          type: "item",
+          label: "Copy Vault Path",
+          icon: <Copy className="w-3.5 h-3.5" />,
+          onSelect: () => {
+            navigator.clipboard?.writeText(noteMenu.note.path).catch(() => {});
+          },
+        },
+      ]
+    : [];
+
   const renderNoteRow = (note: BrainNote) => {
     const active = activeNote?.path === note.path;
     return (
@@ -103,6 +152,11 @@ export function SecondBrainView({
         key={note.path}
         type="button"
         onClick={() => onSelectNote(note.path)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setNoteMenu({ note, x: e.clientX, y: e.clientY });
+        }}
         className={`btn-subtle w-full text-left px-2.5 py-1.5 rounded-lg text-xs truncate cursor-pointer ${
           active
             ? "bg-[var(--secondary)] text-[var(--foreground)] font-medium shadow-xs"
@@ -438,6 +492,15 @@ export function SecondBrainView({
         )}
       </div>
       </div>
+      )}
+
+      {noteMenu && (
+        <ContextMenu
+          x={noteMenu.x}
+          y={noteMenu.y}
+          entries={noteMenuEntries}
+          onClose={() => setNoteMenu(null)}
+        />
       )}
     </section>
   );

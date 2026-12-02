@@ -21,6 +21,7 @@ import type {
   GameBoard,
   GameCanvas,
 } from "../types";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 
 interface GameCanvasViewProps {
   game: GameBoard;
@@ -130,12 +131,18 @@ export function GameCanvasView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetNodeRef = useRef<string | null>(null);
+  const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [isDraggingFileOver, setIsDraggingFileOver] = useState(false);
+  const [contextMenu, setContextMenu] = useState<
+    | { kind: "canvas"; clientX: number; clientY: number; worldX: number; worldY: number }
+    | { kind: "node"; clientX: number; clientY: number; nodeId: string }
+    | null
+  >(null);
 
   // Active pointer interaction states
   const [panState, setPanState] = useState<{
@@ -443,28 +450,31 @@ export function GameCanvasView({
     });
   };
 
-  const setZoomCentered = (nextZoom: number) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    const clamped = Math.min(2, Math.max(0.35, Number(nextZoom.toFixed(2))));
-    if (!rect) {
-      onChangeCanvas({ ...canvas, viewport: { ...viewport, zoom: clamped } });
-      return;
-    }
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    const wx = (cx - viewport.x) / viewport.zoom;
-    const wy = (cy - viewport.y) / viewport.zoom;
-    onChangeCanvas({
-      ...canvas,
-      viewport: {
-        x: cx - wx * clamped,
-        y: cy - wy * clamped,
-        zoom: clamped,
-      },
-    });
-  };
+  const setZoomCentered = useCallback(
+    (nextZoom: number) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      const clamped = Math.min(2, Math.max(0.35, Number(nextZoom.toFixed(2))));
+      if (!rect) {
+        onChangeCanvas({ ...canvas, viewport: { ...viewport, zoom: clamped } });
+        return;
+      }
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const wx = (cx - viewport.x) / viewport.zoom;
+      const wy = (cy - viewport.y) / viewport.zoom;
+      onChangeCanvas({
+        ...canvas,
+        viewport: {
+          x: cx - wx * clamped,
+          y: cy - wy * clamped,
+          zoom: clamped,
+        },
+      });
+    },
+    [canvas, onChangeCanvas, viewport]
+  );
 
-  const handleFitView = () => {
+  const handleFitView = useCallback(() => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || canvas.nodes.length === 0) {
       onChangeCanvas({ ...canvas, viewport: { x: 40, y: 40, zoom: 1 } });
@@ -490,7 +500,7 @@ export function GameCanvasView({
     const x = rect.width / 2 - ((minX + maxX) / 2) * zoom;
     const y = rect.height / 2 - ((minY + maxY) / 2) * zoom;
     onChangeCanvas({ ...canvas, viewport: { x, y, zoom } });
-  };
+  }, [canvas, onChangeCanvas]);
 
   const completeConnection = (targetNodeId: string) => {
     if (!connecting || connecting.fromId === targetNodeId) {
@@ -514,30 +524,140 @@ export function GameCanvasView({
     setConnecting(null);
   };
 
-  const deleteNode = (nodeId: string) => {
-    onChangeCanvas({
-      ...canvas,
-      nodes: canvas.nodes.filter((n) => n.id !== nodeId),
-      edges: canvas.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
-    });
-    if (selectedNodeId === nodeId) setSelectedNodeId(null);
-  };
+  const deleteNode = useCallback(
+    (nodeId: string) => {
+      onChangeCanvas({
+        ...canvas,
+        nodes: canvas.nodes.filter((n) => n.id !== nodeId),
+        edges: canvas.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+      });
+      if (selectedNodeId === nodeId) setSelectedNodeId(null);
+    },
+    [canvas, onChangeCanvas, selectedNodeId]
+  );
 
-  const duplicateNode = (node: CanvasNode) => {
-    const copy: CanvasNode = {
-      ...node,
-      id: `node-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      x: node.x + 32,
-      y: node.y + 32,
-    };
-    onChangeCanvas({ ...canvas, nodes: [...canvas.nodes, copy] });
-    setSelectedNodeId(copy.id);
-  };
+  const duplicateNode = useCallback(
+    (node: CanvasNode) => {
+      const copy: CanvasNode = {
+        ...node,
+        id: `node-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        x: node.x + 32,
+        y: node.y + 32,
+      };
+      onChangeCanvas({ ...canvas, nodes: [...canvas.nodes, copy] });
+      setSelectedNodeId(copy.id);
+    },
+    [canvas, onChangeCanvas]
+  );
 
   const nodeMap = useMemo(
     () => new Map(canvas.nodes.map((n) => [n.id, n])),
     [canvas.nodes]
   );
+
+  // Canvas keyboard shortcuts (Delete, Shift+A / Ctrl+A Add menu, Ctrl+D duplicate, F fit, +/-/0 zoom)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+      );
+      if (inInput) return;
+
+      if (e.key === "Escape") {
+        setContextMenu(null);
+        setLightboxUrl(null);
+        setSelectedNodeId(null);
+        setSelectedEdgeId(null);
+        return;
+      }
+
+      // Delete selected node or edge
+      if (e.key === "Delete" || e.key === "Backspace") {
+        if (selectedNodeId) {
+          e.preventDefault();
+          deleteNode(selectedNodeId);
+        } else if (selectedEdgeId) {
+          e.preventDefault();
+          updateEdges((edges) => edges.filter((ed) => ed.id !== selectedEdgeId));
+          setSelectedEdgeId(null);
+        }
+        return;
+      }
+
+      // Blender-style Add Node menu: Shift+A or Ctrl+A / Cmd+A
+      if (
+        e.key.toLowerCase() === "a" &&
+        (e.shiftKey || e.ctrlKey || e.metaKey)
+      ) {
+        e.preventDefault();
+        const rect = containerRef.current?.getBoundingClientRect();
+        const cx =
+          lastMouseRef.current?.x ??
+          (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
+        const cy =
+          lastMouseRef.current?.y ??
+          (rect ? rect.top + rect.height / 2 : window.innerHeight / 2);
+        const world = screenToWorld(cx, cy);
+        setContextMenu({
+          kind: "canvas",
+          clientX: cx,
+          clientY: cy,
+          worldX: world.x,
+          worldY: world.y,
+        });
+        return;
+      }
+
+      // Duplicate selected node: Ctrl+D / Cmd+D
+      if (e.key.toLowerCase() === "d" && (e.ctrlKey || e.metaKey)) {
+        if (selectedNodeId) {
+          const node = nodeMap.get(selectedNodeId);
+          if (node) {
+            e.preventDefault();
+            duplicateNode(node);
+          }
+        }
+        return;
+      }
+
+      // Fit view: F
+      if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleFitView();
+        return;
+      }
+
+      // Zoom shortcuts: + / =, -, 0
+      if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        setZoomCentered(viewport.zoom + 0.15);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        setZoomCentered(viewport.zoom - 0.15);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        setZoomCentered(1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    deleteNode,
+    duplicateNode,
+    handleFitView,
+    nodeMap,
+    screenToWorld,
+    selectedEdgeId,
+    selectedNodeId,
+    setZoomCentered,
+    updateEdges,
+    viewport.zoom,
+  ]);
 
   // Render frames first so cards sit cleanly above them
   const orderedNodes = useMemo(() => {
@@ -548,11 +668,11 @@ export function GameCanvasView({
 
   const selectedEdge = canvas.edges.find((e) => e.id === selectedEdgeId) || null;
 
+  // Exact dead-center of the 20x20 port button positioned at top-[52px] inside 1px bordered card (52 + 10 + 1 = 63)
   const getPortCoords = (node: CanvasNode, side: "left" | "right") => {
-    const h = estimateNodeHeight(node);
     return {
       x: side === "right" ? node.x + node.width : node.x,
-      y: node.y + Math.min(72, h / 2),
+      y: node.y + 63,
     };
   };
 
@@ -563,10 +683,154 @@ export function GameCanvasView({
 
   const gridSize = 24 * viewport.zoom;
 
+  const contextMenuEntries = useMemo<ContextMenuEntry[]>(() => {
+    if (!contextMenu) return [];
+    if (contextMenu.kind === "canvas") {
+      const wx = contextMenu.worldX;
+      const wy = contextMenu.worldY;
+      return [
+        { type: "header", label: "Add to Canvas" },
+        {
+          type: "item",
+          label: "Reference Card",
+          icon: <ImagePlus className="w-3.5 h-3.5 text-blue-400" />,
+          onSelect: () => addNode("reference", { x: wx - 140, y: wy - 40 }),
+        },
+        {
+          type: "item",
+          label: "Note Node",
+          icon: <StickyNote className="w-3.5 h-3.5 text-amber-400" />,
+          onSelect: () => addNode("note", { x: wx - 140, y: wy - 40 }),
+        },
+        {
+          type: "item",
+          label: "Output Spec",
+          icon: <Sparkles className="w-3.5 h-3.5 text-emerald-400" />,
+          onSelect: () => addNode("output", { x: wx - 140, y: wy - 40 }),
+        },
+        {
+          type: "item",
+          label: "Section Frame",
+          icon: <Frame className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />,
+          onSelect: () => addNode("frame", { x: wx - 280, y: wy - 80 }),
+        },
+        { type: "divider" },
+        {
+          type: "item",
+          label: "Upload Image…",
+          icon: <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />,
+          shortcut: "Ctrl+V",
+          onSelect: () => {
+            uploadTargetNodeRef.current = null;
+            fileInputRef.current?.click();
+          },
+        },
+        {
+          type: "item",
+          label: "Fit View",
+          icon: <Maximize2 className="w-3.5 h-3.5" />,
+          shortcut: "F",
+          onSelect: handleFitView,
+        },
+      ];
+    }
+
+    const node = nodeMap.get(contextMenu.nodeId);
+    if (!node) return [];
+    const isFrame = node.kind === "frame";
+
+    return [
+      { type: "header", label: node.title || kindLabel(node.kind) },
+      ...(!isFrame
+        ? [
+            {
+              type: "item" as const,
+              label: node.imagePath ? "Replace Image…" : "Add Image…",
+              icon: <ImagePlus className="w-3.5 h-3.5 text-blue-400" />,
+              onSelect: () => {
+                uploadTargetNodeRef.current = node.id;
+                fileInputRef.current?.click();
+              },
+            },
+          ]
+        : []),
+      {
+        type: "item",
+        label: "Duplicate",
+        icon: <Copy className="w-3.5 h-3.5" />,
+        shortcut: "Ctrl+D",
+        onSelect: () => duplicateNode(node),
+      },
+      { type: "divider" },
+      {
+        type: "custom",
+        key: "colors",
+        render: () => (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[var(--muted-foreground)]">
+              Accent
+            </span>
+            <div className="flex items-center gap-1.5">
+              {COLOR_LIST.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  title={`Color: ${c}`}
+                  onClick={() => {
+                    updateNodes((nodes) =>
+                      nodes.map((n) =>
+                        n.id === node.id ? { ...n, color: c } : n
+                      )
+                    );
+                    setContextMenu(null);
+                  }}
+                  className={`w-3 h-3 rounded-full transition-transform cursor-pointer ${
+                    node.color === c
+                      ? "scale-110 ring-1 ring-offset-1 ring-offset-[var(--card)] ring-[var(--foreground)]/75"
+                      : "hover:scale-110"
+                  }`}
+                  style={{ backgroundColor: COLOR_STYLES[c].dot }}
+                />
+              ))}
+            </div>
+          </div>
+        ),
+      },
+      { type: "divider" },
+      {
+        type: "item",
+        label: "Delete Node",
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        shortcut: "Del",
+        danger: true,
+        onSelect: () => deleteNode(node.id),
+      },
+    ];
+  }, [addNode, contextMenu, deleteNode, duplicateNode, handleFitView, nodeMap, updateNodes]);
+
   return (
     <div
       ref={containerRef}
       onWheel={handleWheel}
+      onPointerMove={(e) => {
+        lastMouseRef.current = { x: e.clientX, y: e.clientY };
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (
+          e.target === e.currentTarget ||
+          (e.target as HTMLElement).dataset.canvasBg === "true"
+        ) {
+          const world = screenToWorld(e.clientX, e.clientY);
+          setContextMenu({
+            kind: "canvas",
+            clientX: e.clientX,
+            clientY: e.clientY,
+            worldX: world.x,
+            worldY: world.y,
+          });
+        }
+      }}
       onDragOver={(e) => {
         if (Array.from(e.dataTransfer.types).includes("Files")) {
           e.preventDefault();
@@ -594,6 +858,8 @@ export function GameCanvasView({
         });
       }}
       onPointerDown={(e) => {
+        if (e.button !== 0 && e.button !== 1) return;
+        setContextMenu(null);
         if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasBg === "true") {
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
@@ -629,51 +895,51 @@ export function GameCanvasView({
       />
 
       {/* Floating Top-Center Creation Toolbar */}
-      <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--border)] shadow-lg">
+      <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--border)] shadow-lg whitespace-nowrap">
         <button
           type="button"
           onClick={() => {
             uploadTargetNodeRef.current = null;
             addNode("reference");
           }}
-          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 cursor-pointer"
+          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           title="Add an image reference card with notes"
         >
-          <ImagePlus className="w-3.5 h-3.5 text-blue-400" />
+          <ImagePlus className="w-3.5 h-3.5 text-blue-400 shrink-0" />
           <span>Reference</span>
         </button>
 
         <button
           type="button"
           onClick={() => addNode("note")}
-          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 cursor-pointer"
+          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           title="Add a text/spec note node"
         >
-          <StickyNote className="w-3.5 h-3.5 text-amber-400" />
+          <StickyNote className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>Note</span>
         </button>
 
         <button
           type="button"
           onClick={() => addNode("output")}
-          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 cursor-pointer"
+          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           title="Add a target output spec node for AI / MCP"
         >
-          <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+          <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>Output</span>
         </button>
 
         <button
           type="button"
           onClick={() => addNode("frame")}
-          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 cursor-pointer"
+          className="btn-subtle h-7 px-2.5 rounded-lg hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           title="Add a section frame behind related nodes"
         >
-          <Frame className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+          <Frame className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
           <span>Frame</span>
         </button>
 
-        <div className="h-4 w-px bg-[var(--border)] mx-0.5 hidden sm:block" />
+        <div className="h-4 w-px bg-[var(--border)] mx-0.5 hidden sm:block shrink-0" />
 
         <button
           type="button"
@@ -681,11 +947,11 @@ export function GameCanvasView({
             uploadTargetNodeRef.current = null;
             fileInputRef.current?.click();
           }}
-          className="btn-pop h-7 px-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hidden sm:flex items-center gap-1.5 cursor-pointer"
+          className="btn-pop h-7 px-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           title="Upload image file directly as a new Reference node (or press Ctrl+V anywhere)"
         >
-          <Upload className="w-3.5 h-3.5" />
-          <span>Drop / Upload Image</span>
+          <Upload className="w-3.5 h-3.5 shrink-0" />
+          <span>Upload Image</span>
         </button>
       </div>
 
@@ -694,41 +960,6 @@ export function GameCanvasView({
         <span className="w-1.5 h-1.5 rounded-full bg-[var(--success)]" />
         <span className="font-mono">games/{game.id}/canvas.json</span>
       </div>
-
-      {/* Empty Canvas Welcome Hint */}
-      {canvas.nodes.length === 0 && (
-        <div
-          data-canvas-bg="true"
-          className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 p-6"
-        >
-          <div className="max-w-md text-center space-y-2.5 p-6 rounded-2xl bg-[var(--card)]/85 backdrop-blur-sm border border-dashed border-[var(--border)] pointer-events-auto animate-card-in">
-            <div className="text-sm font-semibold">
-              Visual Reference Canvas for {game.name}
-            </div>
-            <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
-              Drop or paste (<kbd className="px-1 py-0.5 rounded bg-[var(--secondary)] text-[10px]">Ctrl+V</kbd>) screenshots of systems like ground placement grids, add notes underneath each image, and drag from node ports to connect references to outputs. Saved as structured JSON + image assets so AI / MCP can build directly from your map.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => addNode("reference")}
-                className="btn-pop h-8 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>Add Reference Card</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => addNode("note")}
-                className="btn-subtle h-8 px-3 rounded-lg bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <StickyNote className="w-3.5 h-3.5" />
-                <span>Add Note Node</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Drag-File Drop Overlay */}
       {isDraggingFileOver && (
@@ -880,8 +1111,24 @@ export function GameCanvasView({
           return (
             <div
               key={node.id}
-              onPointerDown={(e) => {
+              onContextMenu={(e) => {
+                const t = e.target as HTMLElement;
+                if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+                e.preventDefault();
                 e.stopPropagation();
+                setSelectedNodeId(node.id);
+                setSelectedEdgeId(null);
+                setContextMenu({
+                  kind: "node",
+                  clientX: e.clientX,
+                  clientY: e.clientY,
+                  nodeId: node.id,
+                });
+              }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                setContextMenu(null);
                 setSelectedNodeId(node.id);
                 setSelectedEdgeId(null);
               }}
@@ -934,9 +1181,9 @@ export function GameCanvasView({
               {isSelected && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="animate-modal-pop absolute -top-10 left-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg z-30"
+                  className="animate-modal-pop absolute -top-9 left-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg z-30"
                 >
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {COLOR_LIST.map((c) => (
                       <button
                         key={c}
@@ -949,9 +1196,9 @@ export function GameCanvasView({
                             )
                           )
                         }
-                        className={`w-3.5 h-3.5 rounded-full transition-transform cursor-pointer ${
+                        className={`w-3 h-3 rounded-full transition-transform cursor-pointer ${
                           node.color === c
-                            ? "scale-125 ring-2 ring-[var(--foreground)]/60"
+                            ? "scale-110 ring-1 ring-offset-1 ring-offset-[var(--card)] ring-[var(--foreground)]/75"
                             : "hover:scale-110"
                         }`}
                         style={{ backgroundColor: COLOR_STYLES[c].dot }}
@@ -977,7 +1224,7 @@ export function GameCanvasView({
 
                   <button
                     type="button"
-                    title="Duplicate node"
+                    title="Duplicate node (Ctrl+D)"
                     onClick={() => duplicateNode(node)}
                     className="p-1 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
                   >
@@ -986,7 +1233,7 @@ export function GameCanvasView({
 
                   <button
                     type="button"
-                    title="Delete node"
+                    title="Delete node (Del)"
                     onClick={() => deleteNode(node.id)}
                     className="p-1 rounded hover:bg-[var(--error)]/15 text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer"
                   >
@@ -998,8 +1245,10 @@ export function GameCanvasView({
               {/* Drag Handle Header */}
               <div
                 onPointerDown={(e) => {
+                  if (e.button !== 0) return;
                   if ((e.target as HTMLElement).tagName === "INPUT") return;
                   e.stopPropagation();
+                  setContextMenu(null);
                   setSelectedNodeId(node.id);
                   setSelectedEdgeId(null);
                   setDragNodeState({
@@ -1079,11 +1328,11 @@ export function GameCanvasView({
                             uploadTargetNodeRef.current = node.id;
                             fileInputRef.current?.click();
                           }}
-                          className="w-full py-7 px-3 flex flex-col items-center justify-center gap-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]/50 transition-colors cursor-pointer"
+                          className="w-full py-5 px-3 flex flex-col items-center justify-center gap-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]/50 transition-colors cursor-pointer"
                         >
-                          <ImagePlus className="w-5 h-5 opacity-70" />
-                          <span className="text-[11px] font-medium">
-                            Upload, drop, or paste reference image
+                          <ImagePlus className="w-4 h-4 opacity-70" />
+                          <span className="text-[11px] font-medium leading-tight text-center">
+                            Upload or drop image
                           </span>
                         </button>
                       )}
@@ -1138,6 +1387,7 @@ export function GameCanvasView({
                     type="button"
                     title="Drag to connect to another node"
                     onPointerDown={(e) => {
+                      if (e.button !== 0) return;
                       e.stopPropagation();
                       const pt = screenToWorld(e.clientX, e.clientY);
                       setConnecting({
@@ -1156,6 +1406,7 @@ export function GameCanvasView({
               {/* Resize Handle (Right / Bottom-Right) */}
               <div
                 onPointerDown={(e) => {
+                  if (e.button !== 0) return;
                   e.stopPropagation();
                   setResizeNodeState({
                     nodeId: node.id,
@@ -1268,8 +1519,18 @@ export function GameCanvasView({
 
       {/* Bottom-Right Subtle Tip */}
       <div className="absolute bottom-4 right-4 z-20 hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--card)]/85 backdrop-blur-sm border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] pointer-events-none">
-        <span>Drag ports to connect · Paste image (Ctrl+V) · Scroll to zoom</span>
+        <span>Right-click or Shift+A to add · Del to remove · Ctrl+V paste image</span>
       </div>
+
+      {/* Custom Canvas / Node Right-Click & Blender-Style Add Menu */}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.clientX}
+          y={contextMenu.clientY}
+          entries={contextMenuEntries}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
 
       {/* Full-Size Image Lightbox */}
       {lightboxUrl && (

@@ -1,5 +1,14 @@
-import { ArrowRight, Plus, Sparkles } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowRight,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import type { BrainNote, GameBoard } from "../types";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 
 interface AllGamesViewProps {
   games: GameBoard[];
@@ -7,6 +16,8 @@ interface AllGamesViewProps {
   search: string;
   onSelectGame: (gameId: string) => void;
   onOpenNewGame: () => void;
+  onEditGame: (game: GameBoard) => void;
+  onDeleteGame: (game: GameBoard) => void;
 }
 
 export function AllGamesView({
@@ -15,7 +26,15 @@ export function AllGamesView({
   search,
   onSelectGame,
   onOpenNewGame,
+  onEditGame,
+  onDeleteGame,
 }: AllGamesViewProps) {
+  const [ctxMenu, setCtxMenu] = useState<{
+    game: GameBoard;
+    x: number;
+    y: number;
+  } | null>(null);
+
   const q = search.trim().toLowerCase();
 
   const grouped = games.reduce<Record<string, GameBoard[]>>((acc, g) => {
@@ -29,6 +48,32 @@ export function AllGamesView({
   }, {});
 
   const typeKeys = Object.keys(grouped);
+
+  const menuEntries: ContextMenuEntry[] = ctxMenu
+    ? [
+        { type: "header", label: ctxMenu.game.name },
+        {
+          type: "item",
+          label: "Open Game Card",
+          icon: <ExternalLink className="w-3.5 h-3.5" />,
+          onSelect: () => onSelectGame(ctxMenu.game.id),
+        },
+        {
+          type: "item",
+          label: "Edit Game…",
+          icon: <Pencil className="w-3.5 h-3.5" />,
+          onSelect: () => onEditGame(ctxMenu.game),
+        },
+        { type: "divider" },
+        {
+          type: "item",
+          label: "Delete Game",
+          icon: <Trash2 className="w-3.5 h-3.5" />,
+          danger: true,
+          onSelect: () => onDeleteGame(ctxMenu.game),
+        },
+      ]
+    : [];
 
   return (
     <section className="flex-1 overflow-y-auto scroll-thin p-5 sm:p-8 animate-view-enter">
@@ -86,6 +131,11 @@ export function AllGamesView({
                         key={g.id}
                         type="button"
                         onClick={() => onSelectGame(g.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setCtxMenu({ game: g, x: e.clientX, y: e.clientY });
+                        }}
                         className="card-pop group text-left p-4.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)]/70 flex flex-col justify-between gap-4 cursor-pointer"
                       >
                         <div className="space-y-2">
@@ -116,6 +166,15 @@ export function AllGamesView({
           </div>
         )}
       </div>
+
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          entries={menuEntries}
+          onClose={() => setCtxMenu(null)}
+        />
+      )}
     </section>
   );
 }

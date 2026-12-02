@@ -195,6 +195,15 @@ export async function createGame(req: CreateGameRequest): Promise<VaultSnapshot>
   return structuredClone(browserState);
 }
 
+export async function deleteGame(gameId: string): Promise<VaultSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<VaultSnapshot>("delete_game", { gameId });
+  }
+  browserState.games = browserState.games.filter((g) => g.id !== gameId);
+  browserState.notes = browserState.notes.filter((n) => n.gameId !== gameId);
+  return structuredClone(browserState);
+}
+
 export async function saveBrainNote(path: string, body: string): Promise<BrainNote> {
   if (isTauriRuntime()) {
     return invoke<BrainNote>("save_brain_note", { path, body });

@@ -239,6 +239,20 @@ pub fn create_game(vault: &Path, req: CreateGameRequest) -> Result<GameBoard, St
     Ok(board)
 }
 
+pub fn delete_game(vault: &Path, game_id: &str) -> Result<(), String> {
+    let slug = slugify(game_id);
+    if slug.is_empty() || slug.starts_with('_') || slug.starts_with('.') {
+        return Err("Invalid game ID.".to_string());
+    }
+    let game_dir = vault.join("games").join(&slug);
+    if game_dir.is_dir() {
+        fs::remove_dir_all(&game_dir)
+            .map_err(|e| format!("Failed to delete game folder 'games/{slug}': {e}"))?;
+    }
+    rebuild_brain_index(vault)?;
+    Ok(())
+}
+
 fn prettify_slug(s: &str) -> String {
     s.split(['-', '_'])
         .filter(|part| !part.is_empty())

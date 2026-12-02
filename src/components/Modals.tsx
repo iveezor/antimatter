@@ -451,3 +451,224 @@ export function NewNoteModal({
     </div>
   );
 }
+
+interface EditGameModalProps {
+  game: GameBoard | null;
+  onClose: () => void;
+  onSave: (updated: GameBoard) => Promise<void>;
+}
+
+export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
+  const [name, setName] = useState("");
+  const [gameType, setGameType] = useState(DEFAULT_GAME_TYPES[0]);
+  const [customType, setCustomType] = useState("");
+  const [pitch, setPitch] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!game) return;
+    setName(game.name);
+    if (DEFAULT_GAME_TYPES.includes(game.type)) {
+      setGameType(game.type);
+      setCustomType("");
+    } else {
+      setGameType("__custom__");
+      setCustomType(game.type);
+    }
+    setPitch(game.pitch);
+  }, [game]);
+
+  if (!game) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    const resolvedType =
+      gameType === "__custom__"
+        ? customType.trim() || "General"
+        : gameType;
+    setSaving(true);
+    try {
+      await onSave({
+        ...game,
+        name: trimmedName,
+        type: resolvedType,
+        pitch: pitch.trim(),
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+    >
+      <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+          <span className="text-sm font-semibold">Edit Game</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+          <div>
+            <label className="block text-xs text-[var(--muted-foreground)] mb-1">
+              Game Name
+            </label>
+            <input
+              autoFocus
+              required
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-[var(--muted-foreground)] mb-1">
+              Game Type
+            </label>
+            <select
+              value={gameType}
+              onChange={(e) => setGameType(e.target.value)}
+              className="w-full h-9 px-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+            >
+              {DEFAULT_GAME_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+              <option value="__custom__">Custom type…</option>
+            </select>
+            {gameType === "__custom__" && (
+              <input
+                type="text"
+                value={customType}
+                onChange={(e) => setCustomType(e.target.value)}
+                placeholder="e.g. Horror Co-op"
+                className="mt-2 w-full h-9 px-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+              />
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs text-[var(--muted-foreground)] mb-1">
+              Description / Core Loop
+            </label>
+            <textarea
+              rows={3}
+              value={pitch}
+              onChange={(e) => setPitch(e.target.value)}
+              placeholder="Short description of the game…"
+              className="w-full p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs leading-relaxed text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] resize-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-subtle h-8 px-3 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-pop h-8 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer disabled:opacity-60"
+            >
+              {saving ? "Saving…" : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface DeleteGameModalProps {
+  game: GameBoard | null;
+  onClose: () => void;
+  onConfirm: (gameId: string) => Promise<void>;
+}
+
+export function DeleteGameModal({
+  game,
+  onClose,
+  onConfirm,
+}: DeleteGameModalProps) {
+  const [deleting, setDeleting] = useState(false);
+
+  if (!game) return null;
+
+  const handleConfirm = async () => {
+    setDeleting(true);
+    try {
+      await onConfirm(game.id);
+      onClose();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+    >
+      <div className="animate-modal-pop w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+          <span className="text-sm font-semibold text-[var(--error)]">
+            Delete Game
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Delete <strong className="text-[var(--foreground)]">{game.name}</strong> and its isolated folder{" "}
+            <code className="font-mono text-[11px]">games/{game.id}/</code> (board, canvas, assets, and game notes)?
+          </p>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-subtle h-8 px-3 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleConfirm}
+              className="btn-pop h-8 px-4 rounded-lg bg-[var(--error)] text-white text-xs font-medium cursor-pointer disabled:opacity-60"
+            >
+              {deleting ? "Deleting…" : "Delete Game"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   Columns2,
+  Copy,
   ExternalLink,
   Eye,
   FileText,
@@ -10,10 +11,12 @@ import {
   Network,
   Pencil,
   Plus,
+  Trash2,
 } from "lucide-react";
 import * as api from "../api/vault";
 import type { BrainNote, GameBoard, GameCanvas, KanbanCard } from "../types";
 import { BrainGraphView } from "./BrainGraphView";
+import { ContextMenu, type ContextMenuEntry } from "./ContextMenu";
 import { GameCanvasView } from "./GameCanvasView";
 import { MarkdownView, stripMarkdownSnippet } from "./MarkdownView";
 
@@ -54,6 +57,11 @@ export function GameWorkspace({
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [addingCol, setAddingCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
+  const [cardMenu, setCardMenu] = useState<{
+    card: KanbanCard;
+    x: number;
+    y: number;
+  } | null>(null);
 
   // Per-game Visual Canvas state (`games/<slug>/canvas.json`)
   const [gameCanvas, setGameCanvas] = useState<GameCanvas>({
@@ -406,6 +414,11 @@ export function GameWorkspace({
                               setDragOverCol(null);
                             }}
                             onClick={() => onOpenCard(card)}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCardMenu({ card, x: e.clientX, y: e.clientY });
+                            }}
                             className={`card-pop animate-card-in p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)]/75 cursor-pointer space-y-2.5 ${
                               draggedCardId === card.id
                                 ? "opacity-40 scale-[0.97] border-[var(--primary)]"
@@ -748,6 +761,80 @@ export function GameWorkspace({
             </>
           )}
         </div>
+      )}
+
+      {cardMenu && (
+        <ContextMenu
+          x={cardMenu.x}
+          y={cardMenu.y}
+          entries={(() => {
+            const card = cardMenu.card;
+            const otherCols = game.columns.filter((c) => c.id !== card.col);
+            const entries: ContextMenuEntry[] = [
+              { type: "header", label: card.title },
+              {
+                type: "item",
+                label: "Edit Card",
+                icon: <Pencil className="w-3.5 h-3.5" />,
+                onSelect: () => onOpenCard(card),
+              },
+              {
+                type: "item",
+                label: "Duplicate Card",
+                icon: <Copy className="w-3.5 h-3.5" />,
+                onSelect: () => {
+                  const copy: KanbanCard = {
+                    ...card,
+                    id: `card-${Date.now()}`,
+                    title: `${card.title} (Copy)`,
+                    checklist: card.checklist.map((item) => ({
+                      ...item,
+                      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    })),
+                    notePaths: [...card.notePaths],
+                  };
+                  onUpdateBoard({ ...game, cards: [copy, ...game.cards] });
+                },
+              },
+            ];
+            if (otherCols.length > 0) {
+              entries.push(
+                { type: "divider" },
+                { type: "header", label: "Move to" },
+                ...otherCols.map<ContextMenuEntry>((targetCol) => ({
+                  type: "item",
+                  label: targetCol.title,
+                  dotColor: targetCol.dot,
+                  onSelect: () => {
+                    onUpdateBoard({
+                      ...game,
+                      cards: game.cards.map((c) =>
+                        c.id === card.id ? { ...c, col: targetCol.id } : c
+                      ),
+                    });
+                  },
+                }))
+              );
+            }
+            entries.push(
+              { type: "divider" },
+              {
+                type: "item",
+                label: "Delete Card",
+                icon: <Trash2 className="w-3.5 h-3.5" />,
+                danger: true,
+                onSelect: () => {
+                  onUpdateBoard({
+                    ...game,
+                    cards: game.cards.filter((c) => c.id !== card.id),
+                  });
+                },
+              }
+            );
+            return entries;
+          })()}
+          onClose={() => setCardMenu(null)}
+        />
       )}
     </section>
   );

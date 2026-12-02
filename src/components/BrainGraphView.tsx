@@ -808,7 +808,9 @@ export function BrainGraphView({
     <div
       ref={containerRef}
       onWheel={handleWheel}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
+        if (e.button !== 0 && e.button !== 1) return;
         if (
           e.target === e.currentTarget ||
           (e.target as HTMLElement).dataset.graphBg === "true"
@@ -964,6 +966,7 @@ export function BrainGraphView({
                 setHoveredId((prev) => (prev === node.id ? null : prev))
               }
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 setSelectedId(node.id);
                 setDragState({

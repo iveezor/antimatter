@@ -6,7 +6,13 @@ import { AllGamesView } from "./components/AllGamesView";
 import { CardDrawer } from "./components/CardDrawer";
 import { GameWorkspace } from "./components/GameWorkspace";
 import { Header } from "./components/Header";
-import { NewCardModal, NewGameModal, NewNoteModal } from "./components/Modals";
+import {
+  DeleteGameModal,
+  EditGameModal,
+  NewCardModal,
+  NewGameModal,
+  NewNoteModal,
+} from "./components/Modals";
 import { SecondBrainView } from "./components/SecondBrainView";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar, type ActiveView } from "./components/Sidebar";
@@ -47,6 +53,8 @@ export default function App() {
   // Modals
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newGameOpen, setNewGameOpen] = useState(false);
+  const [editingGame, setEditingGame] = useState<GameBoard | null>(null);
+  const [deletingGame, setDeletingGame] = useState<GameBoard | null>(null);
   const [newCardState, setNewCardState] = useState<{
     open: boolean;
     colId: string;
@@ -56,6 +64,23 @@ export default function App() {
     folder: BrainFolder;
     gameId: string | null;
   }>({ open: false, folder: "memory", gameId: null });
+
+  // Suppress native Windows/WebView right-click menu everywhere except editable text inputs
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
 
   const showToast = useCallback((text: string, isError = false) => {
     setToast({ text, isError });
@@ -150,6 +175,8 @@ export default function App() {
         setActiveCardId(null);
         setSettingsOpen(false);
         setNewGameOpen(false);
+        setEditingGame(null);
+        setDeletingGame(null);
         setNewCardState((s) => ({ ...s, open: false }));
         setNewNoteState((s) => ({ ...s, open: false }));
       }
@@ -301,6 +328,25 @@ export default function App() {
       setView("game");
     }
     showToast(`Created ${req.name}`);
+  };
+
+  const handleEditGame = async (updated: GameBoard) => {
+    await handleUpdateBoard(updated);
+    showToast(`Updated ${updated.name}`);
+  };
+
+  const handleDeleteGame = async (gameId: string) => {
+    const targetName =
+      snapshot.games.find((g) => g.id === gameId)?.name ?? "game";
+    const next = await api.deleteGame(gameId);
+    setSnapshot(next);
+    setActiveCardId(null);
+    if (activeGameId === gameId) {
+      const fallback = next.games[0]?.id ?? null;
+      setActiveGameId(fallback);
+      if (!fallback) setView("all-games");
+    }
+    showToast(`Deleted ${targetName}`);
   };
 
   const handleSaveNote = async (path: string, body: string) => {
@@ -498,6 +544,8 @@ export default function App() {
                 setView("game");
               }}
               onOpenNewGame={() => setNewGameOpen(true)}
+              onEditGame={(g) => setEditingGame(g)}
+              onDeleteGame={(g) => setDeletingGame(g)}
             />
           )}
         </main>
@@ -548,6 +596,18 @@ export default function App() {
         open={newGameOpen}
         onClose={() => setNewGameOpen(false)}
         onCreate={handleCreateGame}
+      />
+
+      <EditGameModal
+        game={editingGame}
+        onClose={() => setEditingGame(null)}
+        onSave={handleEditGame}
+      />
+
+      <DeleteGameModal
+        game={deletingGame}
+        onClose={() => setDeletingGame(null)}
+        onConfirm={handleDeleteGame}
       />
 
       <NewNoteModal
