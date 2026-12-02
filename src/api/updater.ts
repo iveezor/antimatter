@@ -11,11 +11,11 @@ export interface AvailableUpdate {
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.1.3";
+  if (!isTauriRuntime()) return "0.2.0";
   try {
     return await getVersion();
   } catch {
-    return "0.1.3";
+    return "0.2.0";
   }
 }
 
