@@ -1,6 +1,6 @@
 [package]
 name = "antimatter"
-version = "0.1.2"
+version = "0.1.3"
 description = "Calm Antigravity-native Second Brain and per-game Kanban companion"
 authors = ["iveezor"]
 edition = "2021"
