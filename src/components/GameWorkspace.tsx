@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   Columns2,
@@ -53,8 +54,25 @@ export function GameWorkspace({
   onNotify,
 }: GameWorkspaceProps) {
   const [tab, setTab] = useState<GameCardTab>("board");
-  const [draggedCardId, setDraggedCardId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [dragGhost, setDragGhost] = useState<{
+    card: KanbanCard;
+    x: number;
+    y: number;
+    width: number;
+  } | null>(null);
+  const pointerDragRef = useRef<{
+    card: KanbanCard;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    active: boolean;
+    overCol: string | null;
+  } | null>(null);
+  const gameRef = useRef(game);
+  gameRef.current = game;
   const [addingCol, setAddingCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
   const [cardMenu, setCardMenu] = useState<{
@@ -186,18 +204,124 @@ export function GameWorkspace({
     }
   };
 
-  const handleDropOnColumn = (colId: string) => {
-    setDragOverCol(null);
-    if (!draggedCardId) return;
-    const card = game.cards.find((c) => c.id === draggedCardId);
-    setDraggedCardId(null);
-    if (!card || card.col === colId) return;
-    const updated: GameBoard = {
-      ...game,
-      cards: game.cards.map((c) => (c.id === card.id ? { ...c, col: colId } : c)),
-    };
-    onUpdateBoard(updated);
-  };
+  const startCardPointerDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, card: KanbanCard) => {
+      if (e.button !== 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      pointerDragRef.current = {
+        card,
+        startX: e.clientX,
+        startY: e.clientY,
+        offsetX: e.clientX - rect.left,
+        offsetY: e.clientY - rect.top,
+        width: rect.width,
+        active: false,
+        overCol: null,
+      };
+
+      let rafId: number | null = null;
+      let latestClientX = e.clientX;
+      let latestClientY = e.clientY;
+
+      const detectColumn = (cx: number, cy: number): string | null => {
+        const els = document.elementsFromPoint(cx, cy);
+        for (const el of els) {
+          const colEl = (el as HTMLElement).closest?.("[data-kanban-col]") as HTMLElement | null;
+          if (colEl?.dataset.kanbanCol) {
+            return colEl.dataset.kanbanCol;
+          }
+        }
+        return null;
+      };
+
+      const flushMove = () => {
+        rafId = null;
+        const drag = pointerDragRef.current;
+        if (!drag || !drag.active) return;
+        const colId = detectColumn(latestClientX, latestClientY);
+        drag.overCol = colId;
+        setDragOverCol((prev) => (prev === colId ? prev : colId));
+        setDragGhost({
+          card: drag.card,
+          x: latestClientX - drag.offsetX,
+          y: latestClientY - drag.offsetY,
+          width: drag.width,
+        });
+      };
+
+      const onMove = (ev: PointerEvent) => {
+        const drag = pointerDragRef.current;
+        if (!drag) return;
+        latestClientX = ev.clientX;
+        latestClientY = ev.clientY;
+
+        if (!drag.active) {
+          const dist = Math.hypot(
+            ev.clientX - drag.startX,
+            ev.clientY - drag.startY
+          );
+          if (dist < 5) return;
+          drag.active = true;
+          document.body.style.userSelect = "none";
+          document.body.style.cursor = "grabbing";
+        }
+
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(flushMove);
+        }
+      };
+
+      const cleanup = () => {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        document.body.style.userSelect = "";
+        document.body.style.cursor = "";
+      };
+
+      const onCancel = () => {
+        cleanup();
+        pointerDragRef.current = null;
+        setDragGhost(null);
+        setDragOverCol(null);
+      };
+
+      const onUp = (ev: PointerEvent) => {
+        cleanup();
+        const drag = pointerDragRef.current;
+        pointerDragRef.current = null;
+        setDragGhost(null);
+        setDragOverCol(null);
+        if (!drag) return;
+
+        if (!drag.active) {
+          onOpenCard(drag.card);
+          return;
+        }
+
+        const targetCol = detectColumn(ev.clientX, ev.clientY) ?? drag.overCol;
+        if (targetCol && targetCol !== drag.card.col) {
+          const curGame = gameRef.current;
+          const updated: GameBoard = {
+            ...curGame,
+            cards: curGame.cards.map((c) =>
+              c.id === drag.card.id ? { ...c, col: targetCol } : c
+            ),
+          };
+          onUpdateBoard(updated);
+        }
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+    },
+    [onOpenCard, onUpdateBoard]
+  );
 
   const handleAddColumn = (e: React.FormEvent) => {
     e.preventDefault();
@@ -345,27 +469,18 @@ export function GameWorkspace({
                 return true;
               });
 
-              const isDragTarget = dragOverCol === col.id;
+              const isDragTarget =
+                dragGhost !== null &&
+                dragOverCol === col.id &&
+                dragGhost.card.col !== col.id;
 
               return (
                 <div
                   key={col.id}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragOverCol(col.id);
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                      setDragOverCol((prev) => (prev === col.id ? null : prev));
-                    }
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    handleDropOnColumn(col.id);
-                  }}
+                  data-kanban-col={col.id}
                   className={`w-76 shrink-0 rounded-xl border flex flex-col transition-all duration-200 ${
                     isDragTarget
-                      ? "bg-[var(--primary)]/[0.06] border-[var(--primary)] ring-2 ring-[var(--primary)]/20 scale-[1.008]"
+                      ? "bg-[var(--primary)]/[0.07] border-[var(--primary)] ring-2 ring-[var(--primary)]/25 scale-[1.008]"
                       : "bg-[var(--sidebar)] border-[var(--border)]"
                   }`}
                 >
@@ -384,7 +499,7 @@ export function GameWorkspace({
 
                   <div className="px-2.5 pb-2 space-y-2.5 min-h-[84px]">
                     {isDragTarget && (
-                      <div className="h-1.5 rounded-full bg-[var(--primary)]/70 animate-pulse mx-1" />
+                      <div className="h-1.5 rounded-full bg-[var(--primary)]/75 animate-pulse mx-1" />
                     )}
 
                     {colCards.length === 0 ? (
@@ -403,25 +518,20 @@ export function GameWorkspace({
                         const total = card.checklist.length;
                         const noteCount = card.notePaths.length;
                         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                        const isDraggingThis = dragGhost?.card.id === card.id;
 
                         return (
                           <div
                             key={card.id}
-                            draggable
-                            onDragStart={() => setDraggedCardId(card.id)}
-                            onDragEnd={() => {
-                              setDraggedCardId(null);
-                              setDragOverCol(null);
-                            }}
-                            onClick={() => onOpenCard(card)}
+                            onPointerDown={(e) => startCardPointerDrag(e, card)}
                             onContextMenu={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
                               setCardMenu({ card, x: e.clientX, y: e.clientY });
                             }}
-                            className={`card-pop animate-card-in p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)]/75 cursor-pointer space-y-2.5 ${
-                              draggedCardId === card.id
-                                ? "opacity-40 scale-[0.97] border-[var(--primary)]"
+                            className={`card-pop animate-card-in p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--primary)]/75 cursor-grab active:cursor-grabbing select-none space-y-2.5 ${
+                              isDraggingThis
+                                ? "opacity-30 scale-[0.97] border-dashed border-[var(--primary)]"
                                 : ""
                             }`}
                           >
@@ -836,6 +946,29 @@ export function GameWorkspace({
           onClose={() => setCardMenu(null)}
         />
       )}
+
+      {dragGhost &&
+        createPortal(
+          <div
+            style={{
+              left: 0,
+              top: 0,
+              width: dragGhost.width,
+              transform: `translate3d(${dragGhost.x}px, ${dragGhost.y}px, 0) rotate(1.2deg) scale(1.02)`,
+            }}
+            className="fixed z-[110] pointer-events-none p-3.5 rounded-xl bg-[var(--card)] border border-[var(--primary)] shadow-2xl space-y-2 will-change-transform"
+          >
+            <div className="text-sm font-medium leading-snug text-[var(--foreground)]">
+              {dragGhost.card.title}
+            </div>
+            {dragGhost.card.desc && (
+              <p className="text-xs text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
+                {dragGhost.card.desc}
+              </p>
+            )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

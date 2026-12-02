@@ -56,7 +56,7 @@ export function NewCardModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
       <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
@@ -202,7 +202,7 @@ export function NewGameModal({ open, onClose, onCreate }: NewGameModalProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
       <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
@@ -359,7 +359,7 @@ export function NewNoteModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
       <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
@@ -507,7 +507,7 @@ export function EditGameModal({ game, onClose, onSave }: EditGameModalProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
       <div className="animate-modal-pop w-full max-w-md bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
@@ -628,7 +628,7 @@ export function DeleteGameModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-50 bg-black/50 backdrop-blur-[3px] flex items-center justify-center p-4"
     >
       <div className="animate-modal-pop w-full max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">

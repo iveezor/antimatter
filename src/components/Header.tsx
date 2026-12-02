@@ -75,21 +75,21 @@ export function Header({
   return (
     <header
       data-tauri-drag-region
-      className="sticky top-0 z-40 h-10 shrink-0 bg-[var(--titlebar)] border-b border-[var(--border)] flex items-center select-none"
+      className="sticky top-0 z-40 h-12 shrink-0 bg-[var(--titlebar)] border-b border-[var(--border)] flex items-center select-none"
     >
       {/* Left: App Mark, Sidebar Toggle & Workspace Breadcrumb */}
       <div
         data-tauri-drag-region
-        className={`flex items-center gap-1.5 pl-2.5 pr-2 min-w-0 flex-1 transition-opacity duration-150 ${
+        className={`flex items-center gap-2 pl-3 pr-2 min-w-0 flex-1 transition-opacity duration-150 ${
           isFocused ? "opacity-100" : "opacity-65"
         }`}
       >
         <div
           data-tauri-drag-region
-          className="w-6 h-6 rounded-md bg-[var(--secondary)]/90 border border-[var(--border)] flex items-center justify-center shrink-0"
+          className="w-7 h-7 rounded-lg bg-[var(--secondary)]/90 border border-[var(--border)] flex items-center justify-center shrink-0"
         >
           <svg
-            className="w-3.5 h-3.5 text-[var(--foreground)] pointer-events-none"
+            className="w-4 h-4 text-[var(--foreground)] pointer-events-none"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.8"
@@ -119,19 +119,19 @@ export function Header({
             onClick={onToggleSidebar}
             title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
             aria-label="Toggle sidebar"
-            className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors shrink-0 ${
+            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
               sidebarOpen
                 ? "text-[var(--foreground)] bg-[var(--secondary)]/70 hover:bg-[var(--secondary)]"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
             }`}
           >
-            <PanelLeft className="w-3.5 h-3.5" />
+            <PanelLeft className="w-4 h-4" />
           </button>
         )}
 
         <div
           data-tauri-drag-region
-          className="flex items-center gap-1 min-w-0 pl-0.5 text-xs"
+          className="flex items-center gap-1.5 min-w-0 pl-0.5 text-[14px]"
         >
           {!minimal && (
             <>
@@ -141,7 +141,7 @@ export function Header({
               >
                 Antimatter
               </span>
-              <ChevronRight className="hidden lg:block w-3 h-3 text-[var(--muted-foreground)]/60 shrink-0 pointer-events-none" />
+              <ChevronRight className="hidden lg:block w-3.5 h-3.5 text-[var(--muted-foreground)]/60 shrink-0 pointer-events-none" />
             </>
           )}
           <span
@@ -153,7 +153,7 @@ export function Header({
           {subtitle && (
             <span
               data-tauri-drag-region
-              className="hidden xl:inline-flex items-center ml-1 text-[11px] px-2 py-0.5 rounded-full bg-[var(--secondary)]/85 border border-[var(--border)]/80 text-[var(--muted-foreground)] truncate"
+              className="hidden xl:inline-flex items-center ml-1 text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--secondary)]/85 border border-[var(--border)]/80 text-[var(--muted-foreground)] truncate"
             >
               {subtitle}
             </span>
@@ -165,31 +165,31 @@ export function Header({
       {!minimal && (
         <div
           data-tauri-drag-region
-          className={`hidden sm:flex items-center justify-center px-2 w-full max-w-[360px] lg:max-w-[420px] shrink transition-opacity duration-150 ${
+          className={`hidden sm:flex items-center justify-center px-2 w-full max-w-[380px] lg:max-w-[450px] shrink transition-opacity duration-150 ${
             isFocused ? "opacity-100" : "opacity-65"
           }`}
         >
           <div className="relative w-full group">
-            <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search workspace…"
-              className="w-full h-7 pl-8 pr-12 rounded-lg bg-[var(--background)]/85 border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]/80 focus:bg-[var(--background)] transition-colors"
+              className="w-full h-8 pl-9 pr-14 rounded-lg bg-[var(--background)]/85 border border-[var(--border)] text-[13.5px] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]/80 focus:bg-[var(--background)] transition-colors"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]/80 bg-[var(--secondary)]/80 border border-[var(--border)] rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]/85 bg-[var(--secondary)]/85 border border-[var(--border)] rounded absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
                 Ctrl K
               </kbd>
             )}
@@ -205,7 +205,7 @@ export function Header({
         {!minimal && (
           <div
             data-tauri-drag-region
-            className={`flex items-center gap-1 pr-1.5 transition-opacity duration-150 ${
+            className={`flex items-center gap-1.5 pr-2 transition-opacity duration-150 ${
               isFocused ? "opacity-100" : "opacity-65"
             }`}
           >
@@ -215,10 +215,10 @@ export function Header({
                 onClick={onInstallUpdate}
                 disabled={installingUpdate}
                 title={`Download and install Antimatter v${availableUpdateVersion}`}
-                className="btn-pop h-7 px-2.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/40 text-[var(--success)] hover:bg-[var(--success)] hover:text-white text-xs font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-75 cursor-pointer"
+                className="btn-pop h-8 px-3 rounded-lg bg-[var(--success)]/15 border border-[var(--success)]/40 text-[var(--success)] hover:bg-[var(--success)] hover:text-white text-[13px] font-medium flex items-center gap-1.5 shrink-0 disabled:opacity-75 cursor-pointer"
               >
                 <ArrowDownToLine
-                  className={`w-3.5 h-3.5 ${installingUpdate ? "animate-bounce" : ""}`}
+                  className={`w-4 h-4 ${installingUpdate ? "animate-bounce" : ""}`}
                 />
                 <span>
                   {installingUpdate
@@ -235,10 +235,10 @@ export function Header({
               onClick={onSync}
               disabled={syncing}
               title="Sync with Cloud Brain"
-              className="btn-subtle h-7 px-2 rounded-md hover:bg-[var(--secondary)] flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-60 cursor-pointer"
+              className="btn-subtle h-8 px-2.5 rounded-lg hover:bg-[var(--secondary)] flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${
+                className={`w-4 h-4 ${
                   syncing
                     ? "animate-spin text-[var(--primary)]"
                     : syncOk
@@ -255,9 +255,9 @@ export function Header({
               <button
                 type="button"
                 onClick={onPrimaryAction}
-                className="btn-pop h-7 px-2.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                className="btn-pop h-8 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[13.5px] font-medium flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 <span className="hidden sm:inline">{primaryLabel}</span>
               </button>
             )}
@@ -268,13 +268,13 @@ export function Header({
                 onClick={onOpenSettings}
                 title="Sync & Specs Settings"
                 aria-label="Open settings"
-                className="btn-subtle w-7 h-7 rounded-md hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                className="btn-subtle w-8 h-8 rounded-lg hover:bg-[var(--secondary)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Settings className="w-4 h-4" />
               </button>
             )}
 
-            <div className="h-4 w-px bg-[var(--border)] ml-1" />
+            <div className="h-5 w-px bg-[var(--border)] ml-1" />
           </div>
         )}
 
@@ -290,10 +290,10 @@ export function Header({
             onClick={handleMinimize}
             title="Minimize"
             aria-label="Minimize window"
-            className="w-11 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
+            className="w-12 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
           >
             <svg
-              className="w-3 h-3"
+              className="w-3.5 h-3.5"
               viewBox="0 0 12 12"
               fill="none"
               aria-hidden="true"
@@ -316,11 +316,11 @@ export function Header({
             onClick={handleToggleMaximize}
             title={isMaximized ? "Restore" : "Maximize"}
             aria-label={isMaximized ? "Restore window" : "Maximize window"}
-            className="w-11 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
+            className="w-12 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
           >
             {isMaximized ? (
               <svg
-                className="w-3 h-3"
+                className="w-3.5 h-3.5"
                 viewBox="0 0 12 12"
                 fill="none"
                 aria-hidden="true"
@@ -343,7 +343,7 @@ export function Header({
               </svg>
             ) : (
               <svg
-                className="w-3 h-3"
+                className="w-3.5 h-3.5"
                 viewBox="0 0 12 12"
                 fill="none"
                 aria-hidden="true"
@@ -367,10 +367,10 @@ export function Header({
             onClick={handleClose}
             title="Close"
             aria-label="Close window"
-            className="w-11 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[#e81123] hover:text-white active:bg-[#c50f1f] transition-colors"
+            className="w-12 h-full flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[#e81123] hover:text-white active:bg-[#c50f1f] transition-colors"
           >
             <svg
-              className="w-3 h-3"
+              className="w-3.5 h-3.5"
               viewBox="0 0 12 12"
               fill="none"
               aria-hidden="true"

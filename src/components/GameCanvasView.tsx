@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Copy,
   Frame,
@@ -132,9 +133,16 @@ export function GameCanvasView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetNodeRef = useRef<string | null>(null);
   const lastMouseRef = useRef<{ x: number; y: number } | null>(null);
+  const loadedPathsRef = useRef<Set<string>>(new Set());
+
+  const canvasRef = useRef(canvas);
+  canvasRef.current = canvas;
+  const onChangeCanvasRef = useRef(onChangeCanvas);
+  onChangeCanvasRef.current = onChangeCanvas;
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [editingTitleNodeId, setEditingTitleNodeId] = useState<string | null>(null);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [isDraggingFileOver, setIsDraggingFileOver] = useState(false);
@@ -144,7 +152,7 @@ export function GameCanvasView({
     | null
   >(null);
 
-  // Active pointer interaction states
+  // Active pointer interaction states (listeners bind once per gesture)
   const [panState, setPanState] = useState<{
     startX: number;
     startY: number;
@@ -158,14 +166,19 @@ export function GameCanvasView({
     startClientY: number;
     origX: number;
     origY: number;
+    zoom: number;
+    clickedTitle?: boolean;
+    clickedImageSrc?: string;
   } | null>(null);
 
   const [resizeNodeState, setResizeNodeState] = useState<{
     nodeId: string;
+    isFrame: boolean;
     startClientX: number;
     startClientY: number;
     origW: number;
     origH: number;
+    zoom: number;
   } | null>(null);
 
   const [connecting, setConnecting] = useState<{
@@ -174,9 +187,25 @@ export function GameCanvasView({
     cursorY: number;
   } | null>(null);
 
-  const viewport = canvas.viewport ?? { x: 0, y: 0, zoom: 1 };
+  // High-FPS rAF transient transforms (committed once to onChangeCanvas on pointerup)
+  const [livePan, setLivePan] = useState<{ x: number; y: number } | null>(null);
+  const [liveDrag, setLiveDrag] = useState<{
+    nodeId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [liveResize, setLiveResize] = useState<{
+    nodeId: string;
+    width: number;
+    height: number;
+  } | null>(null);
 
-  // Load any referenced vault images into data URLs
+  const baseViewport = canvas.viewport ?? { x: 0, y: 0, zoom: 1 };
+  const viewport = livePan
+    ? { ...baseViewport, x: livePan.x, y: livePan.y }
+    : baseViewport;
+
+  // Load any referenced vault images into data URLs (without re-running during drag)
   useEffect(() => {
     let cancelled = false;
     const paths = Array.from(
@@ -188,7 +217,8 @@ export function GameCanvasView({
     );
 
     for (const relPath of paths) {
-      if (imageUrls[relPath]) continue;
+      if (loadedPathsRef.current.has(relPath)) continue;
+      loadedPathsRef.current.add(relPath);
       api
         .readVaultImage(relPath)
         .then((dataUrl) => {
@@ -196,13 +226,15 @@ export function GameCanvasView({
             setImageUrls((prev) => ({ ...prev, [relPath]: dataUrl }));
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          loadedPathsRef.current.delete(relPath);
+        });
     }
 
     return () => {
       cancelled = true;
     };
-  }, [canvas.nodes, imageUrls]);
+  }, [canvas.nodes]);
 
   const screenToWorld = useCallback(
     (clientX: number, clientY: number) => {
@@ -356,55 +388,134 @@ export function GameCanvasView({
     return () => window.removeEventListener("paste", onPaste);
   }, [handleImageFileUpload]);
 
-  // Global pointer move / up for panning, dragging nodes, resizing, connecting edges
+  // Global high-FPS rAF pointer move / up for panning, dragging nodes, 2D resizing, connecting edges
+  const isConnecting = connecting !== null;
   useEffect(() => {
-    if (!panState && !dragNodeState && !resizeNodeState && !connecting) return;
+    if (!panState && !dragNodeState && !resizeNodeState && !isConnecting) return;
+
+    let rafId: number | null = null;
+    let latestClientX = 0;
+    let latestClientY = 0;
+    let hasMovedPastThreshold = !(
+      dragNodeState?.clickedTitle || dragNodeState?.clickedImageSrc
+    );
+    let lastPan: { x: number; y: number } | null = null;
+    let lastDrag: { nodeId: string; x: number; y: number } | null = null;
+    let lastResize: { nodeId: string; width: number; height: number } | null = null;
+
+    const flush = () => {
+      rafId = null;
+      if (panState) {
+        const nextPan = {
+          x: panState.origX + (latestClientX - panState.startX),
+          y: panState.origY + (latestClientY - panState.startY),
+        };
+        lastPan = nextPan;
+        setLivePan(nextPan);
+      } else if (dragNodeState && hasMovedPastThreshold) {
+        const dx = (latestClientX - dragNodeState.startClientX) / dragNodeState.zoom;
+        const dy = (latestClientY - dragNodeState.startClientY) / dragNodeState.zoom;
+        const nextPos = {
+          nodeId: dragNodeState.nodeId,
+          x: Math.round(dragNodeState.origX + dx),
+          y: Math.round(dragNodeState.origY + dy),
+        };
+        lastDrag = nextPos;
+        setLiveDrag(nextPos);
+      } else if (resizeNodeState) {
+        const dx = (latestClientX - resizeNodeState.startClientX) / resizeNodeState.zoom;
+        const dy = (latestClientY - resizeNodeState.startClientY) / resizeNodeState.zoom;
+        const minW = resizeNodeState.isFrame ? 260 : 220;
+        const minH = resizeNodeState.isFrame ? 160 : 140;
+        const nextSize = {
+          nodeId: resizeNodeState.nodeId,
+          width: Math.max(minW, Math.round(resizeNodeState.origW + dx)),
+          height: Math.max(minH, Math.round(resizeNodeState.origH + dy)),
+        };
+        lastResize = nextSize;
+        setLiveResize(nextSize);
+      } else if (isConnecting) {
+        const rect = containerRef.current?.getBoundingClientRect();
+        const curVp = canvasRef.current.viewport ?? { x: 0, y: 0, zoom: 1 };
+        if (rect) {
+          const wx = (latestClientX - rect.left - curVp.x) / curVp.zoom;
+          const wy = (latestClientY - rect.top - curVp.y) / curVp.zoom;
+          setConnecting((prev) =>
+            prev ? { ...prev, cursorX: wx, cursorY: wy } : null
+          );
+        }
+      }
+    };
 
     const onMove = (e: PointerEvent) => {
-      if (panState) {
-        const dx = e.clientX - panState.startX;
-        const dy = e.clientY - panState.startY;
-        onChangeCanvas({
-          ...canvas,
-          viewport: {
-            ...viewport,
-            x: panState.origX + dx,
-            y: panState.origY + dy,
-          },
-        });
-      } else if (dragNodeState) {
-        const dx = (e.clientX - dragNodeState.startClientX) / viewport.zoom;
-        const dy = (e.clientY - dragNodeState.startClientY) / viewport.zoom;
-        const nx = Math.round((dragNodeState.origX + dx) / 8) * 8;
-        const ny = Math.round((dragNodeState.origY + dy) / 8) * 8;
-        updateNodes((nodes) =>
-          nodes.map((n) =>
-            n.id === dragNodeState.nodeId ? { ...n, x: nx, y: ny } : n
-          )
+      latestClientX = e.clientX;
+      latestClientY = e.clientY;
+      lastMouseRef.current = { x: e.clientX, y: e.clientY };
+
+      if (dragNodeState && !hasMovedPastThreshold) {
+        const dist = Math.hypot(
+          e.clientX - dragNodeState.startClientX,
+          e.clientY - dragNodeState.startClientY
         );
-      } else if (resizeNodeState) {
-        const dx = (e.clientX - resizeNodeState.startClientX) / viewport.zoom;
-        const dy = (e.clientY - resizeNodeState.startClientY) / viewport.zoom;
-        updateNodes((nodes) =>
-          nodes.map((n) => {
-            if (n.id !== resizeNodeState.nodeId) return n;
-            const nextW = Math.max(220, Math.round((resizeNodeState.origW + dx) / 8) * 8);
-            const nextH =
-              n.kind === "frame"
-                ? Math.max(180, Math.round((resizeNodeState.origH + dy) / 8) * 8)
-                : n.height;
-            return { ...n, width: nextW, height: nextH };
-          })
-        );
-      } else if (connecting) {
-        const pt = screenToWorld(e.clientX, e.clientY);
-        setConnecting((prev) =>
-          prev ? { ...prev, cursorX: pt.x, cursorY: pt.y } : null
-        );
+        if (dist < 4) return;
+        hasMovedPastThreshold = true;
+      }
+
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flush);
       }
     };
 
     const onUp = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      const curCanvas = canvasRef.current;
+
+      if (panState && lastPan) {
+        onChangeCanvasRef.current({
+          ...curCanvas,
+          viewport: {
+            ...(curCanvas.viewport ?? { x: 0, y: 0, zoom: 1 }),
+            x: lastPan.x,
+            y: lastPan.y,
+          },
+        });
+      } else if (dragNodeState) {
+        if (!hasMovedPastThreshold) {
+          if (dragNodeState.clickedTitle) {
+            setEditingTitleNodeId(dragNodeState.nodeId);
+          } else if (dragNodeState.clickedImageSrc) {
+            setLightboxUrl(dragNodeState.clickedImageSrc);
+          }
+        } else if (lastDrag) {
+          const finalDrag = lastDrag;
+          onChangeCanvasRef.current({
+            ...curCanvas,
+            nodes: curCanvas.nodes.map((n) =>
+              n.id === finalDrag.nodeId
+                ? { ...n, x: finalDrag.x, y: finalDrag.y }
+                : n
+            ),
+          });
+        }
+      } else if (resizeNodeState && lastResize) {
+        const finalResize = lastResize;
+        onChangeCanvasRef.current({
+          ...curCanvas,
+          nodes: curCanvas.nodes.map((n) =>
+            n.id === finalResize.nodeId
+              ? { ...n, width: finalResize.width, height: finalResize.height }
+              : n
+          ),
+        });
+      }
+
+      setLivePan(null);
+      setLiveDrag(null);
+      setLiveResize(null);
       setPanState(null);
       setDragNodeState(null);
       setResizeNodeState(null);
@@ -413,21 +524,14 @@ export function GameCanvasView({
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-  }, [
-    canvas,
-    connecting,
-    dragNodeState,
-    onChangeCanvas,
-    panState,
-    resizeNodeState,
-    screenToWorld,
-    updateNodes,
-    viewport,
-  ]);
+  }, [dragNodeState, isConnecting, panState, resizeNodeState]);
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -550,9 +654,22 @@ export function GameCanvasView({
     [canvas, onChangeCanvas]
   );
 
+  const effectiveNodes = useMemo(() => {
+    if (!liveDrag && !liveResize) return canvas.nodes;
+    return canvas.nodes.map((n) => {
+      if (liveDrag && n.id === liveDrag.nodeId) {
+        return { ...n, x: liveDrag.x, y: liveDrag.y };
+      }
+      if (liveResize && n.id === liveResize.nodeId) {
+        return { ...n, width: liveResize.width, height: liveResize.height };
+      }
+      return n;
+    });
+  }, [canvas.nodes, liveDrag, liveResize]);
+
   const nodeMap = useMemo(
-    () => new Map(canvas.nodes.map((n) => [n.id, n])),
-    [canvas.nodes]
+    () => new Map(effectiveNodes.map((n) => [n.id, n])),
+    [effectiveNodes]
   );
 
   // Canvas keyboard shortcuts (Delete, Shift+A / Ctrl+A Add menu, Ctrl+D duplicate, F fit, +/-/0 zoom)
@@ -570,6 +687,7 @@ export function GameCanvasView({
       if (e.key === "Escape") {
         setContextMenu(null);
         setLightboxUrl(null);
+        setEditingTitleNodeId(null);
         setSelectedNodeId(null);
         setSelectedEdgeId(null);
         return;
@@ -661,10 +779,10 @@ export function GameCanvasView({
 
   // Render frames first so cards sit cleanly above them
   const orderedNodes = useMemo(() => {
-    const frames = canvas.nodes.filter((n) => n.kind === "frame");
-    const cards = canvas.nodes.filter((n) => n.kind !== "frame");
+    const frames = effectiveNodes.filter((n) => n.kind === "frame");
+    const cards = effectiveNodes.filter((n) => n.kind !== "frame");
     return [...frames, ...cards];
-  }, [canvas.nodes]);
+  }, [effectiveNodes]);
 
   const selectedEdge = canvas.edges.find((e) => e.id === selectedEdgeId) || null;
 
@@ -861,6 +979,7 @@ export function GameCanvasView({
         if (e.button !== 0 && e.button !== 1) return;
         setContextMenu(null);
         if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.canvasBg === "true") {
+          setEditingTitleNodeId(null);
           setSelectedNodeId(null);
           setSelectedEdgeId(null);
           setPanState({
@@ -974,9 +1093,9 @@ export function GameCanvasView({
       {/* World Transform Layer */}
       <div
         data-canvas-bg="true"
-        className="absolute inset-0 origin-top-left"
+        className="absolute inset-0 origin-top-left will-change-transform"
         style={{
-          transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+          transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
         }}
       >
         {/* SVG Edges Layer */}
@@ -1104,6 +1223,9 @@ export function GameCanvasView({
         {/* Nodes Layer */}
         {orderedNodes.map((node) => {
           const isSelected = selectedNodeId === node.id;
+          const isDraggingThis = liveDrag?.nodeId === node.id;
+          const isResizingThis = liveResize?.nodeId === node.id;
+          const isEditingTitle = editingTitleNodeId === node.id;
           const style = COLOR_STYLES[node.color] ?? COLOR_STYLES.neutral;
           const imgSrc = node.imagePath ? imageUrls[node.imagePath] : null;
           const isFrame = node.kind === "frame";
@@ -1111,6 +1233,7 @@ export function GameCanvasView({
           return (
             <div
               key={node.id}
+              data-canvas-node={node.id}
               onContextMenu={(e) => {
                 const t = e.target as HTMLElement;
                 if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
@@ -1131,6 +1254,35 @@ export function GameCanvasView({
                 setContextMenu(null);
                 setSelectedNodeId(node.id);
                 setSelectedEdgeId(null);
+
+                const target = e.target as HTMLElement;
+                if (
+                  target.tagName === "INPUT" ||
+                  target.tagName === "TEXTAREA" ||
+                  target.closest("button") ||
+                  target.closest("[data-no-drag='true']")
+                ) {
+                  return;
+                }
+
+                if (editingTitleNodeId && editingTitleNodeId !== node.id) {
+                  setEditingTitleNodeId(null);
+                }
+
+                const clickedTitle = Boolean(target.closest("[data-title-text='true']"));
+                const imgEl = target.closest("[data-lightbox-src]") as HTMLElement | null;
+                const clickedImageSrc = imgEl?.dataset.lightboxSrc || undefined;
+
+                setDragNodeState({
+                  nodeId: node.id,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  origX: node.x,
+                  origY: node.y,
+                  zoom: viewport.zoom,
+                  clickedTitle,
+                  clickedImageSrc,
+                });
               }}
               onPointerUp={(e) => {
                 if (connecting && connecting.fromId !== node.id && !isFrame) {
@@ -1159,13 +1311,18 @@ export function GameCanvasView({
                 handleImageFileUpload(file, node.id);
               }}
               style={{
-                left: node.x,
-                top: node.y,
+                left: 0,
+                top: 0,
+                transform: `translate3d(${node.x}px, ${node.y}px, 0)`,
                 width: node.width,
-                height: isFrame ? (node.height ?? 360) : undefined,
+                height: isFrame ? (node.height ?? 360) : (node.height ?? undefined),
                 backgroundColor: isFrame ? style.frameBg : undefined,
               }}
-              className={`absolute rounded-xl border transition-shadow ${
+              className={`absolute rounded-xl border flex flex-col cursor-grab active:cursor-grabbing ${
+                isDraggingThis || isResizingThis
+                  ? "will-change-transform"
+                  : "transition-shadow"
+              } ${
                 isFrame
                   ? `${style.border} border-dashed z-0`
                   : `bg-[var(--card)] ${style.border} shadow-md z-10`
@@ -1180,6 +1337,7 @@ export function GameCanvasView({
               {/* Floating Selected Node Mini Action Bar */}
               {isSelected && (
                 <div
+                  data-no-drag="true"
                   onPointerDown={(e) => e.stopPropagation()}
                   className="animate-modal-pop absolute -top-9 left-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg z-30"
                 >
@@ -1242,42 +1400,48 @@ export function GameCanvasView({
                 </div>
               )}
 
-              {/* Drag Handle Header */}
+              {/* Header Bar (empty space drags card; only clicking directly on title text renames) */}
               <div
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  if ((e.target as HTMLElement).tagName === "INPUT") return;
-                  e.stopPropagation();
-                  setContextMenu(null);
-                  setSelectedNodeId(node.id);
-                  setSelectedEdgeId(null);
-                  setDragNodeState({
-                    nodeId: node.id,
-                    startClientX: e.clientX,
-                    startClientY: e.clientY,
-                    origX: node.x,
-                    origY: node.y,
-                  });
-                }}
-                className={`px-3 py-2 flex items-center justify-between gap-2 cursor-move ${
+                className={`px-3 py-2 flex items-center justify-between gap-2 shrink-0 ${
                   isFrame
                     ? "border-b border-dashed border-[var(--border)]/70"
                     : "border-b border-[var(--border)]/80"
                 }`}
               >
-                <input
-                  type="text"
-                  value={node.title}
-                  onChange={(e) =>
-                    updateNodes((nodes) =>
-                      nodes.map((n) =>
-                        n.id === node.id ? { ...n, title: e.target.value } : n
-                      )
-                    )
-                  }
-                  placeholder="Title…"
-                  className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-[var(--foreground)] focus:outline-none select-text"
-                />
+                <div className="flex-1 min-w-0 flex items-center">
+                  {isEditingTitle ? (
+                    <input
+                      autoFocus
+                      type="text"
+                      value={node.title}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) =>
+                        updateNodes((nodes) =>
+                          nodes.map((n) =>
+                            n.id === node.id ? { ...n, title: e.target.value } : n
+                          )
+                        )
+                      }
+                      onBlur={() => setEditingTitleNodeId(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === "Escape") {
+                          e.stopPropagation();
+                          setEditingTitleNodeId(null);
+                        }
+                      }}
+                      placeholder="Title…"
+                      className="w-full min-w-0 bg-[var(--background)]/80 border border-[var(--primary)]/60 rounded px-1.5 py-0.5 text-xs font-semibold text-[var(--foreground)] focus:outline-none select-text"
+                    />
+                  ) : (
+                    <span
+                      data-title-text="true"
+                      title="Click name to rename"
+                      className="inline-block max-w-full truncate text-xs font-semibold text-[var(--foreground)] hover:text-[var(--primary)] transition-colors cursor-text px-0.5 -mx-0.5 rounded"
+                    >
+                      {node.title || "Untitled"}
+                    </span>
+                  )}
+                </div>
                 <span
                   className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${style.badge}`}
                 >
@@ -1287,17 +1451,23 @@ export function GameCanvasView({
 
               {/* Card Body (Non-Frame) */}
               {!isFrame && (
-                <div className="p-3 space-y-2.5">
+                <div className="flex-1 min-h-0 flex flex-col p-3 gap-2.5">
                   {(node.kind === "reference" || node.imagePath) && (
-                    <div className="relative rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--background)]/80">
+                    <div
+                      className={`relative rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--background)]/80 shrink-0 ${
+                        node.height ? "max-h-[55%] flex flex-col" : ""
+                      }`}
+                    >
                       {imgSrc ? (
-                        <div className="group relative">
+                        <div className="group relative flex-1 min-h-0">
                           <img
                             src={imgSrc}
                             alt={node.title}
                             draggable={false}
-                            onClick={() => setLightboxUrl(imgSrc)}
-                            className="w-full max-h-48 object-cover cursor-zoom-in block"
+                            data-lightbox-src={imgSrc}
+                            className={`w-full object-cover cursor-zoom-in block ${
+                              node.height ? "h-full min-h-[84px]" : "max-h-48"
+                            }`}
                           />
                           <div className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
                             <button
@@ -1349,7 +1519,7 @@ export function GameCanvasView({
                       )
                     }
                     onPointerDown={(e) => e.stopPropagation()}
-                    rows={node.kind === "reference" ? 3 : 4}
+                    rows={node.height ? undefined : node.kind === "reference" ? 3 : 4}
                     placeholder={
                       node.kind === "reference"
                         ? "Describe what to take from this reference (studs, glow, snapping, layout)…"
@@ -1357,11 +1527,11 @@ export function GameCanvasView({
                           ? "Describe the target Luau system / UI / model to build from connected references…"
                           : "Write system rules, mechanics, or placement details…"
                     }
-                    className="w-full bg-[var(--background)]/65 border border-[var(--border)]/70 rounded-lg p-2 text-xs leading-relaxed text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] resize-y select-text scroll-thin"
+                    className="flex-1 min-h-[72px] w-full bg-[var(--background)]/65 border border-[var(--border)]/70 rounded-lg p-2 text-xs leading-relaxed text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] resize-none select-text scroll-thin"
                   />
 
                   {node.imagePath && (
-                    <div className="text-[10px] font-mono text-[var(--muted-foreground)] opacity-70 truncate">
+                    <div className="text-[10px] font-mono text-[var(--muted-foreground)] opacity-70 truncate shrink-0">
                       {node.imagePath}
                     </div>
                   )}
@@ -1373,6 +1543,7 @@ export function GameCanvasView({
                 <>
                   <button
                     type="button"
+                    data-no-drag="true"
                     title="Connect input here"
                     onPointerUp={(e) => {
                       e.stopPropagation();
@@ -1385,6 +1556,7 @@ export function GameCanvasView({
 
                   <button
                     type="button"
+                    data-no-drag="true"
                     title="Drag to connect to another node"
                     onPointerDown={(e) => {
                       if (e.button !== 0) return;
@@ -1403,21 +1575,33 @@ export function GameCanvasView({
                 </>
               )}
 
-              {/* Resize Handle (Right / Bottom-Right) */}
+              {/* 2D Resize Handle (Scales horizontally AND vertically for all cards & frames) */}
               <div
+                data-no-drag="true"
                 onPointerDown={(e) => {
                   if (e.button !== 0) return;
                   e.stopPropagation();
+                  setContextMenu(null);
+                  setSelectedNodeId(node.id);
+                  const cardEl = e.currentTarget.closest(
+                    "[data-canvas-node]"
+                  ) as HTMLElement | null;
+                  const measuredH =
+                    cardEl?.offsetHeight ||
+                    node.height ||
+                    estimateNodeHeight(node);
                   setResizeNodeState({
                     nodeId: node.id,
+                    isFrame,
                     startClientX: e.clientX,
                     startClientY: e.clientY,
                     origW: node.width,
-                    origH: node.height ?? 360,
+                    origH: measuredH,
+                    zoom: viewport.zoom,
                   });
                 }}
-                title="Resize"
-                className="absolute bottom-1 right-1 w-3.5 h-3.5 cursor-nwse-resize opacity-35 hover:opacity-100 flex items-end justify-end"
+                title="Drag to resize horizontally & vertically"
+                className="absolute bottom-0.5 right-0.5 w-5 h-5 cursor-nwse-resize opacity-45 hover:opacity-100 flex items-end justify-end p-1 z-20"
               >
                 <svg className="w-2.5 h-2.5 text-[var(--muted-foreground)]" viewBox="0 0 10 10">
                   <path
@@ -1533,18 +1717,20 @@ export function GameCanvasView({
       )}
 
       {/* Full-Size Image Lightbox */}
-      {lightboxUrl && (
-        <div
-          onClick={() => setLightboxUrl(null)}
-          className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6 cursor-zoom-out"
-        >
-          <img
-            src={lightboxUrl}
-            alt="Reference preview"
-            className="animate-modal-pop max-w-full max-h-full rounded-xl shadow-2xl border border-white/15 object-contain"
-          />
-        </div>
-      )}
+      {lightboxUrl &&
+        createPortal(
+          <div
+            onClick={() => setLightboxUrl(null)}
+            className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-6 cursor-zoom-out"
+          >
+            <img
+              src={lightboxUrl}
+              alt="Reference preview"
+              className="animate-modal-pop max-w-full max-h-full rounded-xl shadow-2xl border border-white/15 object-contain"
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

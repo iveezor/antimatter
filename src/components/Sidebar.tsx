@@ -48,7 +48,7 @@ export function Sidebar({
       <div
         onClick={onCloseMobile}
         aria-hidden={!openMobile}
-        className={`fixed inset-x-0 top-10 bottom-0 z-20 bg-black/45 backdrop-blur-[2px] md:hidden transition-opacity duration-200 ${
+        className={`fixed inset-x-0 top-12 bottom-0 z-20 bg-black/45 backdrop-blur-[2px] md:hidden transition-opacity duration-200 ${
           openMobile
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
@@ -57,7 +57,7 @@ export function Sidebar({
 
       {/* Desktop + Mobile Animated Sidebar */}
       <aside
-        className={`sidebar-shell z-20 fixed md:static top-10 bottom-0 left-0 shrink-0 overflow-hidden bg-[var(--sidebar)] border-r ${
+        className={`sidebar-shell z-20 fixed md:static top-12 bottom-0 left-0 shrink-0 overflow-hidden bg-[var(--sidebar)] border-r ${
           openMobile
             ? "translate-x-0 opacity-100 pointer-events-auto w-60 border-[var(--border)]"
             : "-translate-x-full opacity-0 pointer-events-none w-60 border-transparent"

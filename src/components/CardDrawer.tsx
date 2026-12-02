@@ -61,9 +61,9 @@ export function CardDrawer({
           commitEdits();
           onClose();
         }}
-        className="animate-backdrop-fade fixed inset-x-0 top-10 bottom-0 z-25 bg-black/25 backdrop-blur-[1.5px]"
+        className="animate-backdrop-fade fixed inset-x-0 top-12 bottom-0 z-25 bg-black/25 backdrop-blur-[1.5px]"
       />
-      <aside className="animate-drawer-slide fixed top-10 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
+      <aside className="animate-drawer-slide fixed top-12 bottom-0 right-0 z-30 w-full max-w-md bg-[var(--sidebar)] border-l border-[var(--border)] flex flex-col shadow-2xl">
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-medium truncate">
             {game.name} · {currentCol?.title ?? ""}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export type ContextMenuEntry =
   | {
@@ -40,11 +41,12 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const pad = 10;
+    const minTop = 52;
     const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
-    const maxTop = Math.max(46, window.innerHeight - rect.height - pad);
+    const maxTop = Math.max(minTop, window.innerHeight - rect.height - pad);
     setPos({
       left: Math.min(Math.max(pad, x), maxLeft),
-      top: Math.min(Math.max(46, y), maxTop),
+      top: Math.min(Math.max(minTop, y), maxTop),
     });
   }, [x, y, entries.length]);
 
@@ -69,12 +71,13 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
+      onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
-      className="animate-modal-pop fixed z-50 min-w-[208px] max-w-[260px] py-1.5 rounded-xl bg-[var(--card)]/96 backdrop-blur-md border border-[var(--border)] shadow-2xl select-none"
+      className="animate-modal-pop fixed z-[100] min-w-[212px] max-w-[264px] py-1.5 rounded-xl bg-[var(--card)]/96 backdrop-blur-md border border-[var(--border)] shadow-2xl select-none"
     >
       {entries.map((entry, idx) => {
         if (entry.type === "divider") {
@@ -89,7 +92,7 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
           return (
             <div
               key={`hdr-${idx}`}
-              className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]"
+              className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] truncate"
             >
               {entry.label}
             </div>
@@ -107,7 +110,9 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
             key={`item-${idx}-${entry.label}`}
             type="button"
             disabled={entry.disabled}
-            onClick={() => {
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
               onClose();
               entry.onSelect();
             }}
@@ -138,6 +143,7 @@ export function ContextMenu({ x, y, entries, onClose }: ContextMenuProps) {
           </button>
         );
       })}
-    </div>
+    </div>,
+    document.body
   );
 }
